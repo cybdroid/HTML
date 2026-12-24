@@ -268,7 +268,8 @@
       pts.push(x, z);
       px = x; pz = z;
     }
-    ribbon(st, [cx, cz].concat(pts), 0.05);
+    /* Kontur geschlossen: Spoke links, Bogen, Spoke rechts (vorher fehlte der zweite Spoke) */
+    ribbon(st, [cx, cz].concat(pts).concat([cx, cz]), 0.06);
     return pts;
   }
   /* Kreis (Konturband + Fuellung) */

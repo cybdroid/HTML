@@ -11,7 +11,7 @@
   user-select:none;-webkit-user-select:none;transition:transform .08s ease-out,filter .15s;
   border:calc(var(--u)*.9) solid #1b0c3f;box-shadow:0 calc(var(--u)*1.2) 0 #0b0624,inset 0 calc(var(--u)*-1) 0 rgba(0,0,0,.22);}
 .ka-rest svg{width:58%;height:58%;display:block;overflow:visible;}
-.ka-rest.press{transform:scale(.9);}
+.ka-rest.press{transform:scale(.9);opacity:.5;}
 .ka-rest>*:not(svg){pointer-events:none;}
 
 .ka-move{background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.38),rgba(70,36,160,.5) 70%);opacity:.72;}

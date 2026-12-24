@@ -117,7 +117,7 @@
     '  float wob = 0.5 + 0.5 * sin(vP.x * 1.7 + uTime * 1.3) * sin(vP.y * 1.9 - uTime * 1.1);',
     '  float edge = 1.0 - smoothstep(0.0, 1.2, abs(dist));',
     '  vec3 col = mix(vec3(0.45, 0.2, 0.75), vec3(0.3, 0.9, 0.55), wob);',
-    '  gl_FragColor = vec4(col, 0.32 + 0.25 * wob + 0.4 * edge);',
+    '  gl_FragColor = vec4(col, 0.16 + 0.12 * wob + 0.4 * edge);',
     '  #include <colorspace_fragment>',
     '}'
   ].join('\n');
@@ -392,6 +392,7 @@
     for (let i = 0; i < 12; i++) { M4.makeScale(0, 0, 0); state.ices.setMatrixAt(i, M4); state.ices.setColorAt(i, new THREE.Color(0, 0, 0)); }
     root.add(state.ices);
 
+    initRings(root);
     state.ready = true;
     KA.Gfx.onRestored(() => { /* Partikelmaterialien hochladen lassen */ Object.keys(state.pools).forEach(k => state.pools[k].mat.dispose()); });
   }
@@ -532,6 +533,106 @@
     write(state.ices, iceList || [], 1, 0.52);
   }
 
+  /* ---------- Einheitenringe und Richtungspfeil (eigenes Mesh, lesbar auf jedem Boden) ---------- */
+  const RING_VS = [
+    'attribute float aA;',
+    'varying vec2 vUv; varying vec3 vC; varying float vA;',
+    'void main() {',
+    '  vec3 center = instanceMatrix[3].xyz;',
+    '  float size = length(instanceMatrix[0].xyz);',
+    '  gl_Position = projectionMatrix * viewMatrix * vec4(center + vec3(position.x * size, 0.0, position.y * size), 1.0);',
+    '  vUv = uv; vA = aA;',
+    '  #ifdef USE_INSTANCING_COLOR',
+    '    vC = instanceColor;',
+    '  #else',
+    '    vC = vec3(1.0);',
+    '  #endif',
+    '}'
+  ].join('\n');
+  const RING_FS = [
+    'varying vec2 vUv; varying vec3 vC; varying float vA;',
+    'void main() {',
+    '  vec2 p = vUv * 2.0 - 1.0;',
+    '  float d = length(p);',
+    '  if (d > 1.0) discard;',
+    '  float band = smoothstep(0.62, 0.68, d) * (1.0 - smoothstep(0.80, 0.84, d));',
+    '  float edge = smoothstep(0.84, 0.88, d) * (1.0 - smoothstep(0.96, 1.0, d));',
+    '  float fill = (1.0 - smoothstep(0.58, 0.62, d)) * 0.22;',
+    '  float a = clamp(band + edge + fill, 0.0, 1.0) * vA;',
+    '  if (a < 0.01) discard;',
+    '  vec3 dark = vec3(0.08, 0.04, 0.14);',
+    '  vec3 rgb = (vC * (band + fill) + dark * edge) / max(band + edge + fill, 0.001);',
+    '  gl_FragColor = vec4(rgb, a);',
+    '  #include <colorspace_fragment>',
+    '}'
+  ].join('\n');
+
+  const RING_CAP = 16;
+  function initRings(root) {
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const aA = new THREE.InstancedBufferAttribute(new Float32Array(RING_CAP), 1);
+    geo.setAttribute('aA', aA);
+    const mat = new THREE.ShaderMaterial({ vertexShader: RING_VS, fragmentShader: RING_FS, transparent: true, depthWrite: false });
+    const im = new THREE.InstancedMesh(geo, mat, RING_CAP);
+    im.frustumCulled = false;
+    im.renderOrder = 5;
+    im.setColorAt(0, new THREE.Color(1, 1, 1));
+    for (let i = 0; i < RING_CAP; i++) { im.setMatrixAt(i, IDENT); im.setColorAt(i, new THREE.Color(1, 1, 1)); }
+    im.count = 0;
+    root.add(im);
+    state.rings = { mesh: im, aA, n: 0 };
+    /* Richtungspfeil: heller Keil mit dunkler Kontur */
+    const tri = new Float32Array([0.5, 0, 0, -0.22, 0, 0.3, -0.22, 0, -0.3]);
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.BufferAttribute(tri, 3));
+    const fill = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0xffffff, depthWrite: false, transparent: true }));
+    const edge = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0x1a0c2a, depthWrite: false, transparent: true }));
+    edge.scale.set(1.35, 1, 1.35); edge.position.set(-0.04, -0.01, 0);
+    fill.renderOrder = 7; edge.renderOrder = 6;
+    const arrow = new THREE.Group();
+    arrow.add(edge, fill);
+    arrow.visible = false;
+    root.add(arrow);
+    state.arrow = arrow;
+    state.arrowFill = fill.material;
+  }
+
+  function ringBegin() { if (state.rings) state.rings.n = 0; }
+  /* Eine Ringflaeche: Mitte x,y (Spielkoordinaten), Groesse (Durchmesser), Farbe, Deckkraft 0..1 */
+  function ringAdd(x, y, size, c, alpha) {
+    const r = state.rings;
+    if (!r || r.n >= RING_CAP) return;
+    const i = r.n++;
+    const m = r.mesh.instanceMatrix.array, o = i * 16;
+    m[o] = size; m[o + 1] = 0; m[o + 2] = 0; m[o + 3] = 0;
+    m[o + 4] = 0; m[o + 5] = 1; m[o + 6] = 0; m[o + 7] = 0;
+    m[o + 8] = 0; m[o + 9] = 0; m[o + 10] = size; m[o + 11] = 0;
+    m[o + 12] = x; m[o + 13] = 0.04; m[o + 14] = y; m[o + 15] = 1;
+    const col = parseColor(c);
+    const ca = r.mesh.instanceColor.array;
+    ca[i * 3] = col[0]; ca[i * 3 + 1] = col[1]; ca[i * 3 + 2] = col[2];
+    r.aA.array[i] = alpha == null ? 1 : alpha;
+  }
+  function ringEnd() {
+    const r = state.rings;
+    if (!r) return;
+    r.mesh.count = r.n;
+    r.mesh.instanceMatrix.needsUpdate = true;
+    r.mesh.instanceColor.needsUpdate = true;
+    r.aA.needsUpdate = true;
+  }
+  /* Richtungspfeil am Ring der eigenen Figur: sichtbar oder nicht, Position, Winkel (Spielkoordinaten) */
+  function arrowShow(visible, x, y, angle, c) {
+    const a = state.arrow;
+    if (!a) return;
+    a.visible = !!visible;
+    if (!visible) return;
+    a.position.set(x, 0.07, y);
+    a.rotation.set(0, -(angle || 0), 0);
+    a.scale.setScalar(0.9);
+    state.arrowFill.color.setRGB(...(c ? parseColor(c) : [1, 1, 1]));
+  }
+
   /* ---------- Voreinstellungen (aus Ereignissen und Zustaenden) ---------- */
   const rnd = (a, b) => a + (b - a) * Math.random();
   const RADIAL = (n, speed, o) => {
@@ -652,6 +753,7 @@
     decalBegin, decal, decalEnd, P,
     /* Pool-Helfer, auch von projectiles.js genutzt */
     makePool, writeInst, killInst, flushPool,
+    ringBegin, ringAdd, ringEnd, arrowShow,
     get ready() { return state.ready; },
     /* Zum Debuggen: Gas-Mesh und Zonen-Mesh */
     get gas() { return state.gas; },

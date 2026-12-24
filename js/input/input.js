@@ -67,14 +67,15 @@
     rest.gadget.appendChild(S.dom.lock);
     S.dom.stickBase = {};
     S.dom.stickKnob = {};
+    root.appendChild(rest.move); root.appendChild(rest.attack); root.appendChild(rest.super); root.appendChild(rest.gadget);
+    root.appendChild(S.dom.pips);
+    root.appendChild(S.dom.gadgetDots);
+    // Schwebende Sticks liegen ueber den Ruhe-Knoepfen, damit man Richtung und Vorschau sieht
     for (const role of ['move', 'attack', 'super']) {
       const b = el('div', 'ka-base ka-base-' + role), k = el('div', 'ka-knob ka-knob-' + role);
       S.dom.stickBase[role] = b; S.dom.stickKnob[role] = k;
       root.appendChild(b); root.appendChild(k);
     }
-    root.appendChild(rest.move); root.appendChild(rest.attack); root.appendChild(rest.super); root.appendChild(rest.gadget);
-    root.appendChild(S.dom.pips);
-    root.appendChild(S.dom.gadgetDots);
     S.ready = true;
   }
 

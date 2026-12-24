@@ -122,7 +122,7 @@ Bewegung mit Kreis-gegen-Kachel-Kollision und **Entlanggleiten** an Waenden; Ein
 | `shot` | unitId, style, x, y, angle (jedes einzelne Projektil einer Salve) |
 | `hit` | x, y, style, targetId, ownerId |
 | `projEnd` | x, y, style, reason:'range'/'wall'/'hit' |
-| `damage` | targetId, srcId, amount, x, y, type |
+| `damage` | targetId, srcId, amount, x, y, dmgType |
 | `heal` | targetId, amount, x, y |
 | `explosion` | x, y, r, style |
 | `leap` / `land` | unitId, x, y, r |
@@ -144,6 +144,10 @@ Bewegung mit Kreis-gegen-Kachel-Kollision und **Entlanggleiten** an Waenden; Ein
 | `matchEnd` | result |
 
 `sim.result = { winnerTeam /*-1 = Unentschieden*/, reason, duration, mvpId, placements /*nur Showdown: {unitId: Rang}*/, score:[a,b], units:[{ id, name, brawlerId, level, team, isLocal, stats }] }`
+
+Zusatz-API: `sim.reviveUnit(u,x,y)`, `sim.startAir(u,x,y,{T,height,radius,onLand})`, `sim.autoAim(u,range)`, `sim.end({winnerTeam,reason,placements?,score?})`.
+Ball-Physik, Tor-Erkennung und Gasring liegen beim jeweiligen Modus. Traegt eine Einheit den Ball, ruft die Sim `mode.onAction(sim, unit, 'attack'|'super', aim)` statt des Angriffs auf.
+Umschlagfelder `type` und `t` eines Ereignisses haben immer Vorrang vor Datenfeldern.
 
 **Zielen beim Tippen (Auto-Zielen):** naechster sichtbarer Gegner in Reichweite + 1; sonst Blickrichtung. Bei Projektilen mit leichter Vorhalte.
 
@@ -224,6 +228,8 @@ Ladeanzeige (ebenfalls tippen/ziehen), Gadget-Knopf. Echtes Multitouch. Desktop:
 Bildschirme: lobby, brawlers, brawler (Detail), modes, shop, road (Trophaeenpfad), quests, profile, settings, result.
 `KA.Icons.svg(name)` -> SVG-String mit `viewBox="0 0 64 64"`. Pflichtnamen: `gem trophy coin juwel powerpoint star skull ball safe sword shield heart gadget super attack settings
 back play shop quest lock info sound music crown box clock user cube bot check cross pause home road refresh hand vibration speed`.
+
+Zusatzmodule: `KA.Shop`, `KA.Quests`; `KA.Progress.upgrade/upgradeCost/claimRoad/roadState/roadClaimable/grant/syncUnlocks`. Zurueck-Taste: Dialog -> im Match Pause -> Bildschirm-Stapel -> Lobby fragt nach Beenden.
 
 ## 12. Tests
 

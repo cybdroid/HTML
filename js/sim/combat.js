@@ -56,6 +56,21 @@
     return add;
   };
 
+  /* Besitzer eines Geschosses/einer Wirkung (Einheit oder Struktur mit ownerId) */
+  C.ownerOf = function (sim, src) {
+    if (!src) return null;
+    if (src.brawlerId !== undefined) return src;
+    return src.ownerId != null ? sim.unitById(src.ownerId) : null;
+  };
+
+  /* Super-Ladung: src laedt amount je Treffer auf einen GEGNER; Strukturen nur mit halbem Wert. amount 0 = laedt nicht. */
+  C.charge = function (sim, src, amount, target) {
+    if (!src || src.brawlerId === undefined || !(amount > 0) || !target || target.team === src.team) return;
+    if (target.brawlerId !== undefined && !target.alive) return;
+    const a = target.brawlerId === undefined ? amount * 0.5 : amount;
+    src.superCharge = Math.min(1, src.superCharge + a);
+  };
+
   /* Statuseffekte. kind: slow | stun | freeze | shield | speed | cloak | burn */
   C.applyStatus = function (u, kind, time, mul) {
     time = time || 0;
@@ -111,6 +126,7 @@
       const dd = Math.max(0.001, d);
       const knock = opts && opts.knock ? { dx: (v.x - x) / dd, dy: (v.y - y) / dd, dist: opts.knock } : null;
       C.damage(sim, v, dmg, src, { knock, status: opts && opts.status, type: opts && opts.type, revealOnHit: false });
+      if (opts && opts.chg) C.charge(sim, C.ownerOf(sim, src), opts.chg, v);
       n++;
     }
     if (opts && opts.structures) {
@@ -118,6 +134,7 @@
         if (s.team === team || !s.alive) continue;
         if (Math.hypot(s.x - x, s.y - y) > r + s.r) continue;
         C.damage(sim, s, dmg, src, { type: opts.type });
+        if (opts.chg) C.charge(sim, C.ownerOf(sim, src), opts.chg, s);
         n++;
       }
     }
@@ -152,7 +169,7 @@
       r: o.r || 0.2, z: 0, traveled: 0, range: o.range || 8, w: o.w || 0,
       dmg: o.dmg || 0, dmgMin: o.dmgMin == null ? null : o.dmgMin, speed: sp,
       pierce: !!o.pierce, bounces: o.bounces || 0, bounceRange: o.bounceRange || 4,
-      breaksWalls: !!o.breaksWalls, knock: o.knock || 0, status: o.status || null,
+      breaksWalls: !!o.breaksWalls, knock: o.knock || 0, status: o.status || null, chg: o.chg || 0,
       dmgType: o.dmgType || 'attack', split: o.split || null, onHit: o.onHit || null,
       hitIds: [], dead: false
     };
@@ -259,6 +276,7 @@
       const knock = p.knock > 0 ? { dx: dx / dd, dy: dy / dd, dist: p.knock } : null;
       if (dmg > 0) C.damage(sim, target, dmg, owner || p, { knock, status: p.status, type: p.dmgType });
       else if (p.status && target.brawlerId !== undefined) C.applyStatus(target, p.status.kind, p.status.time, p.status.mul);
+      if (p.chg && owner) C.charge(sim, owner, p.chg, target);
     }
     if (p.onHit) p.onHit(sim, p, target);
     if (p.split && !p.pierce) splitProj(sim, p, p.x, p.y);
@@ -295,7 +313,7 @@
       C.spawnProjectile(sim, {
         ownerId: p.ownerId, team: p.team, kind: 'split', style: s.style || 'shardSmall',
         x, y, angle: a, speed: s.speed || 12, r: 0.15, range: s.range || 2.6, dmg: s.dmg || 0,
-        dmgType: p.dmgType, status: p.status, pierce: false
+        dmgType: p.dmgType, status: p.status, pierce: false, chg: s.chg || 0
       });
       sim.emit('shot', { unitId: p.ownerId, style: s.style || 'shardSmall', x, y, angle: a });
     }

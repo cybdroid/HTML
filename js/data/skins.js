@@ -60,10 +60,10 @@
     ],
     knolle: [
       skin('default', 'Rübenbarde', 0,
-        { skin: '#f3c9a4', skin2: '#ffe0c7', main: '#58c23c', accent: '#f06fae', hair: '#58c23c', dark: '#1e3d18', glow: '#ffe066', metal: '#c58d55' },
+        { skin: '#f7c4d8', skin2: '#fff6fa', main: '#ff8fc0', accent: '#ffb3d6', hair: '#3fbf4a', dark: '#1e3d18', glow: '#ffe066', metal: '#c58d55' },
         { lute: true, leaves: 'big', hat: 'none' }),
       skin('rotebete', 'Rote Bete', 150,
-        { skin: '#f0b8c8', skin2: '#ffd1e8', main: '#b0246b', accent: '#ffd1e8', hair: '#ff7ab8', dark: '#3a0c22', glow: '#ffd1e8', metal: '#8d5a3a' },
+        { skin: '#f0b8c8', skin2: '#ffd1e8', main: '#c2185b', accent: '#ffd1e8', hair: '#5fbf4a', dark: '#3a0c22', glow: '#ffd1e8', metal: '#8d5a3a' },
         { lute: true, leaves: 'big', hat: 'beret' }),
       skin('goldruebe', 'Goldrübe', 300,
         { skin: '#f7d9a6', skin2: '#fff0cc', main: '#e8b730', accent: '#fff3b0', hair: '#ffdf6b', dark: '#4a3a10', glow: '#fff3b0', metal: '#ffd21f' },

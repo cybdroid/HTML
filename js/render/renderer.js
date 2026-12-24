@@ -268,21 +268,26 @@
   /* Ring und Schatten pro Frame als Decals (ein Mesh fuer alle Einheiten) */
   function drawDecals(sim, aimOn) {
     KA.VFX.decalBegin();
+    KA.VFX.ringBegin();
+    KA.VFX.arrowShow(false);
     for (let i = 0; i < state.units.length; i++) {
       const rec = state.units[i], u = rec.unit;
       if (!rec.visible) continue;
       const x = rec.pos.x, y = rec.pos.y;
       const rc = (u.slowT || 0) > 0 ? '#9fe9ff' : ringColor(rec);
-      KA.VFX.decal(x, y, 1.7, rc, u.alive ? 0.9 : 0.5, 'ring');
+      KA.VFX.ringAdd(x, y, 1.6, rc, u.alive ? 1 : 0.5);
       KA.VFX.decal(x, y, 1.26, '#000000', 0.38, 'soft');
       if (u.isLocal && u.alive && aimOn) {
         const a = u.aimAngle || 0;
-        KA.VFX.decal(x + Math.cos(a) * 1.05, y + Math.sin(a) * 1.05, 0.9, RING.own, 0.85, 'leaf', a);
+        KA.VFX.arrowShow(true, x + Math.cos(a) * 1.0, y + Math.sin(a) * 1.0, a, RING.own);
       }
     }
+    /* Leuchtflaechen unter Pickups und Mine */
+    if (state.world) state.world.glowSpots().forEach(s => KA.VFX.decal(s.x, s.y, s.size, s.c, s.a, 'glow'));
     /* Ball: Schatten am Boden */
     if (sim.ball) KA.VFX.decal(sim.ball.x, sim.ball.y, 0.9, '#000000', 0.32, 'soft');
     KA.VFX.decalEnd();
+    KA.VFX.ringEnd();
   }
 
   /* Kamera folgt dem Spieler, Vorlauf in Laufrichtung und Zielrichtung, Kartenrand-Klemme */
@@ -295,13 +300,15 @@
       dx += (local.mx || 0) * 1.5; dy += (local.my || 0) * 1.5;
       if (aim && aim.type !== 'gadget') { const d = Math.hypot(aim.dx, aim.dy) || 1; dx += aim.dx / d * (aim.mag == null ? 1 : aim.mag) * 2.2; dy += aim.dy / d * (aim.mag == null ? 1 : aim.mag) * 2.2; }
     }
-    let tx = lx + dx, ty = ly + dy;
+    /* Ziel leicht nach rechts unten verschoben: die eigene Figur steht oben links, frei von den Knoepfen */
+    let tx = lx + dx + 2.4, ty = ly + dy + 1.8;
     /* Kartenrand: Blickfeld bleibt im Feld, bei kleiner Karte zentriert */
     const w = sim.map.w, h = sim.map.h;
-    const halfW = CAM.viewW / 2, margin = 1.2;
+    const halfW = CAM.viewW / 2;
     const halfH = (camDistance() * Math.tan(CAM.fov * Math.PI / 360)) / Math.sin(CAM.pitch);
-    tx = w <= 2 * halfW ? w / 2 : clamp(tx, halfW - margin, w - halfW + margin);
-    ty = h <= 2 * halfH ? h / 2 : clamp(ty, halfH - margin, h - halfH + margin);
+    /* Ueber den Kartenrand hinaus: seitlich ca. 3, unten ca. 4, oben ca. 2 Kacheln sichtbar */
+    tx = w <= 2 * halfW ? w / 2 : clamp(tx, halfW - 3, w - halfW + 3);
+    ty = h <= 2 * halfH ? h / 2 : clamp(ty, halfH - 2, h - halfH + 4);
     const k = 1 - Math.exp(-dt * 7);
     cam.x += (tx - cam.x) * k;
     cam.y += (ty - cam.y) * k;

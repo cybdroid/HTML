@@ -25,6 +25,7 @@
   const TPL = {};                         // Geometrie-Vorlagen je Kaempfer+Skin+Detail
   const BASE = {};                        // Basis-Toon-Material je Farbe (nie veraendert)
   let grad = null;
+  const TURRET_TPL = {};                  // Geschuetz-Geometrie je Skin
 
   function gradientMap() {
     if (grad) return grad;
@@ -57,7 +58,7 @@
     const key = id + '|' + skinId + '|' + lod;
     let t = TPL[key];
     if (!t) {
-      const mdl = M.build(id, skinId, lod === 'menu' ? 1.6 : 0.6);
+      const mdl = M.build(id, skinId, lod === 'menu' ? 1.6 : 0.7);
       t = TPL[key] = { main: mdl.main, face: mdl.face, height: mdl.height, scale: mdl.scale, palette: mdl.palette };
     }
     return t;
@@ -177,7 +178,7 @@
 
       // Gesicht: Atlas-Textur ist gemeinsam; jede Figur hat nur eine eigene Kopie des kleinen Quads (UVs je Ausdruck)
       this.faceMat = null; this.face = null; this.faceGeo = null; this.faceUV0 = null; this.expr = '';
-      const atlas = P.faceAtlas();
+      const atlas = P.faceAtlas(brawlerId);
       if (atlas && t.face) {
         this.faceGeo = t.face.geometry.clone();
         this.faceUV0 = Float32Array.from(this.faceGeo.attributes.uv.array);
@@ -409,6 +410,8 @@
       if (this.outlineMat) this.outlineMat.dispose();
       if (this.faceMat) this.faceMat.dispose();
       if (this.faceGeo) this.faceGeo.dispose();
+      // Skelett gibt die Bone-Textur frei, die der Renderer beim ersten Zeichnen angelegt hat
+      if (this.skel) this.skel.dispose();
     }
   }
 
@@ -422,7 +425,9 @@
 
   /* ---------- Schraubgeschuetz (Tuefti-Super) ---------- */
   C.createTurret = function (skinId) {
-    const t = M.turret(skinId || 'default', 0.6);
+    const tkey = skinId || 'default';
+    let t = TURRET_TPL[tkey];                 // Geometrie je Skin einmal bauen und teilen (kein Leck beim Entsorgen)
+    if (!t) t = TURRET_TPL[tkey] = M.turret(tkey, 0.7);
     const root = new THREE.Group();
     const base = new THREE.Mesh(t.base.geometry, t.base.keys.map(k => instMat(k, t.palette)));
     const headG = new THREE.Group();

@@ -1,9 +1,9 @@
 /* Krawall Arena - 3D-Welt (Besitzer: H3).
  * KA.World.build(sim, localTeam) baut die Match-Welt aus sim.map:
- * Boden als einmal gebackenes Canvas-Bild (Markierungen eingemalt), Mauern/Kisten/Gebuesch in 11x11-Kachel-Bloecken
- * (InstancedMeshes, damit die Kamera nicht sichtbare Bloecke ueberspringt), Deko ausserhalb des Feldes,
- * Wasser als Shader, dazu Pickups, Strukturen und Ball (jeden Frame durch W.update synchronisiert).
- * W.dispose gibt alles frei, was zu diesem Match gehoert. Geteilte Geometrien bleiben bestehen. */
+ * Boden als gebackenes Canvas-Bild (Kachelraster, Dekor, Kontaktschatten, Markierungen eingemalt; bei tileBreak
+ * wird der betroffene Bereich neu gemalt), Mauern/Kisten/Gebuesch in 11x11-Kachel-Bloecken (InstancedMeshes, mit Culling),
+ * Tore mit Rahmen und Netz, Deko ausserhalb des Feldes, Wasser als Shader, Pickups, Gemine (Modus gemgrab),
+ * Strukturen und Ball (jeden Frame durch W.update synchronisiert). W.dispose gibt alles Matchbezogene frei. */
 (function () {
   'use strict';
   const KA = window.KA;
@@ -16,6 +16,7 @@
   /* ---------- Hilfen ---------- */
   const M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), SV = new THREE.Vector3(), E = new THREE.Euler();
   const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+  const lin = hex => new THREE.Color(hex).toArray();
 
   /* deterministischer Pseudozufall je Kachel, 0..1 */
   function hash2(x, y, s) {
@@ -39,7 +40,7 @@
     return m;
   }
 
-  /* Gerundeter Quader. Normalen werden analytisch gesetzt, daher keine Kanten im Schatten. */
+  /* Gerundeter Quader, Normalen analytisch. Oberseite hell, Vorderseite deutlich dunkler (lesbare Kanten). */
   function roundedBox(sx, sy, sz, rad, seg) {
     const g = new THREE.BoxGeometry(sx, sy, sz, seg, seg, seg);
     const pos = g.attributes.position, nor = g.attributes.normal;
@@ -53,8 +54,7 @@
       dx /= len; dy /= len; dz /= len;
       pos.setXYZ(i, cx + dx * rad, cy + dy * rad, cz + dz * rad);
       nor.setXYZ(i, dx, dy, dz);
-      /* Flaechenfarbe: Oberseite hell, Vorderseite mittel, Unterseite dunkel */
-      const k = clamp(0.84 + 0.28 * Math.max(0, dy) + 0.08 * Math.max(0, dz) - 0.12 * Math.max(0, -dy), 0.5, 1.2);
+      const k = clamp(0.72 + 0.46 * Math.max(0, dy) + 0.04 * Math.max(0, dz) - 0.14 * Math.max(0, -dy), 0.5, 1.2);
       col[i * 3] = k; col[i * 3 + 1] = k; col[i * 3 + 2] = k;
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -63,7 +63,7 @@
     return g;
   }
 
-  /* Verschmilzt einfache Teile (Geometrie, Matrix, Grundfarbe) zu einer Geometrie mit Vertex-Farben */
+  /* Verschmilzt Teile (Geometrie, Matrix, Grundfarbe) zu einer Geometrie mit Vertex-Farben */
   function mergeParts(parts) {
     let total = 0;
     const flat = parts.map(p => {
@@ -106,24 +106,31 @@
   /* ---------- Geteilte Geometrien (einmal erzeugt, bleiben bestehen) ---------- */
   const shared = {};
   function sg(name, make) { if (!shared[name]) shared[name] = make(); return shared[name]; }
-  const geoWall = () => sg('wall', () => roundedBox(0.98, 1, 0.98, 0.16, 3));
-  const geoSolid = () => sg('solid', () => roundedBox(0.98, 1, 0.98, 0.16, 2));
-  const geoCrate = () => sg('crate', () => roundedBox(0.9, 0.9, 0.9, 0.1, 2));
-  const geoGem = () => sg('gem', () => new THREE.OctahedronGeometry(0.2, 0).scale(1, 1.5, 1));
-  const geoCube = () => sg('cube', () => roundedBox(0.34, 0.34, 0.34, 0.06, 1));
+  /* Polyeder sind bereits nicht indiziert: Normalen pro Flaeche ergibt facettierte Kristalle */
+  const flatFaces = g => { g.computeVertexNormals(); return g; };
+  const geoWall = () => sg('wall', () => roundedBox(0.98, 1, 0.98, 0.07, 3));
+  const geoSolid = () => sg('solid', () => roundedBox(0.98, 1, 0.98, 0.08, 2));
+  const geoCrate = () => sg('crate', () => roundedBox(0.9, 0.9, 0.9, 0.08, 2));
+  const geoGem = () => sg('gem', () => flatFaces(new THREE.OctahedronGeometry(0.2, 0)).scale(0.72, 1.25, 0.72));
+  const geoPower = () => sg('power', () => roundedBox(0.46, 0.46, 0.46, 0.12, 2));
   const geoBall = () => sg('ball', () => new THREE.SphereGeometry(0.34, 16, 12));
-  const geoPost = () => sg('post', () => new THREE.CylinderGeometry(0.06, 0.07, 1.1, 6).translate(0, 0.55, 0));
-  const geoCrystal = () => sg('crystal', () => new THREE.OctahedronGeometry(0.22, 0).scale(0.8, 1.6, 0.8));
+  const geoCrystal = () => sg('crystal', () => flatFaces(new THREE.OctahedronGeometry(0.3, 0)).scale(0.8, 1.7, 0.8));
+  const geoBox = () => sg('box1', () => new THREE.BoxGeometry(1, 1, 1));
 
-  /* Gebuesch: vier verschmolzene Kugeln mit Gruen-Abstufungen */
+  /* Gebuesch v2: sechs Kugel-Lappen pro Kachel, Normalen radial (glatt, auch bei niedrigem Polygon-Netz) */
   function bushGeometry() {
-    const blobs = [[0, 0.42, 0, 0.5], [0.26, 0.3, 0.16, 0.36], [-0.24, 0.28, -0.14, 0.34], [0.06, 0.74, -0.08, 0.3]];
-    const cols = [[0.2, 0.62, 0.26], [0.34, 0.78, 0.34], [0.16, 0.5, 0.22], [0.46, 0.9, 0.44]];
-    const parts = blobs.map((b, i) => ({
-      geo: new THREE.IcosahedronGeometry(b[3], 0).scale(1, 0.85, 1),
-      m: xform(b[0], b[1], b[2], 1, 1, 1, 0, i * 0.7),
-      col: cols[i]
-    }));
+    const lobes = [[0, 0.42, 0, 0.5], [0.3, 0.32, 0.18, 0.4], [-0.28, 0.3, -0.2, 0.4], [0.2, 0.3, -0.32, 0.36], [-0.22, 0.3, 0.3, 0.36], [0.02, 0.78, -0.06, 0.34]];
+    const cols = [[0.46, 0.8, 0.38], [0.4, 0.78, 0.36], [0.36, 0.7, 0.32], [0.42, 0.8, 0.4], [0.38, 0.74, 0.34], [0.5, 0.9, 0.46]];
+    const parts = lobes.map((b, i) => {
+      const g = new THREE.IcosahedronGeometry(b[3], 0);
+      const pa = g.attributes.position, na = g.attributes.normal;
+      for (let k = 0; k < pa.count; k++) {
+        const x = pa.getX(k), y = pa.getY(k), z = pa.getZ(k), l = Math.hypot(x, y, z) || 1;
+        na.setXYZ(k, x / l, y / l, z / l);
+      }
+      na.needsUpdate = true;
+      return { geo: g, m: xform(b[0], b[1], b[2], 1, 0.9, 1, 0, i * 0.9), col: cols[i] };
+    });
     return mergeParts(parts);
   }
 
@@ -147,7 +154,6 @@
       A.push({ geo: new THREE.ConeGeometry(0.2, 0.9, 5), m: xform(0.3, 0.45, 0.1, 1, 1, 1, 0, -0.5), col: [0.84, 0.95, 1.0] });
       B.push({ geo: new THREE.DodecahedronGeometry(0.6, 0).scale(1, 0.5, 1), m: xform(0, 0.2, 0), col: [0.96, 0.99, 1.0] });
     } else {
-      /* Stadt: hohe Bloecke (Hochhaeuser, Hoehe je Instanz) und flache Hecken */
       A.push({ geo: new THREE.BoxGeometry(1, 1, 1), m: xform(0, 0.5, 0, 0.9, 1, 0.9), col: [0.5, 0.48, 0.66] });
       B.push({ geo: new THREE.BoxGeometry(0.9, 0.5, 0.9), m: xform(0, 0.25, 0), col: [0.42, 0.74, 0.5] });
     }
@@ -162,18 +168,23 @@
     const head = new THREE.Mesh(sg('thead', () => new THREE.BoxGeometry(0.46, 0.36, 0.5).translate(0, 0.66, 0)), KA.Gfx.toon('#ffffff'));
     const barrel = new THREE.Mesh(sg('tbar', () => new THREE.CylinderGeometry(0.08, 0.08, 0.5, 6).rotateX(Math.PI / 2).translate(0, 0.66, 0.42)), KA.Gfx.toon('#3a3350'));
     g.add(base, head, barrel);
-    return {
-      object3D: g,
-      update(dt, o) { g.rotation.y = Math.PI / 2 - (o && o.facing != null ? o.facing : 0); },
-      dispose() {}
-    };
+    return { object3D: g, update(dt, o) { g.rotation.y = Math.PI / 2 - (o && o.facing != null ? o.facing : 0); }, dispose() {} };
   }
+
+  /* Themen-Farben: Dekor, Gebuesch-Toenung, Grossflaechen-Tonung */
+  const DECOR = {
+    desert: { tuft: [168, 160, 78], flower: [[255, 150, 200], [255, 242, 160]], stone: [176, 138, 92], bush: '#e2e46a' },
+    forest: { tuft: [46, 138, 60], flower: [[255, 255, 255], [255, 224, 102], [255, 138, 216]], stone: [122, 127, 106], bush: '#ffffff' },
+    ice: { tuft: [214, 242, 255], flower: [[255, 255, 255]], stone: [170, 226, 245], bush: '#8ef0e0' },
+    city: { tuft: [96, 178, 122], flower: [[255, 210, 58]], stone: [143, 138, 168], bush: '#9fdc86' }
+  };
 
   /* ---------- Welt bauen ---------- */
   function build(sim, localTeam) {
     const map = sim.map;
     const w = map.w, h = map.h;
     const theme = KA.Textures.THEMES.includes(map.theme) ? map.theme : 'desert';
+    const dec = DECOR[theme];
     const level = KA.Gfx.level;
     const S = level === 'high' ? 40 : level === 'mid' ? 32 : 24;     // Pixel je Kachel im Bodenbild
     const lt = localTeam | 0;
@@ -181,6 +192,8 @@
     group.name = 'world';
     const ownTex = [], ownMat = [], ownGeo = [], ownInst = [];
     const colorFor = team => KA.TEAM_COLORS[(team | 0) === lt ? 0 : 1];
+    const broken = new Set();                                       // zerstoerte Kacheln (Schluessel ty*w+tx)
+    const key = (tx, ty) => ty * w + tx;
 
     /* Kachelgruppen */
     const tiles = { wall: [], solid: [], crate: [], bush: [], water: [], goal0: [], goal1: [] };
@@ -195,42 +208,112 @@
       else if (t === T.GOAL1) tiles.goal1.push([tx, ty]);
     }
 
-    /* ---- Boden: Kachelbild mit Variante und Drehung je Kachel, Markierungen eingemalt ---- */
+    /* ---- Boden: Bake ---- */
     const bc = document.createElement('canvas');
     bc.width = w * S; bc.height = h * S;
     const bg = bc.getContext('2d');
     bg.imageSmoothingEnabled = true;
     bg.imageSmoothingQuality = 'high';
-    for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
-      const v = Math.floor(hash2(tx, ty, 3) * 3) % 3, rot = Math.floor(hash2(tx, ty, 9) * 4) * Math.PI / 2;
+    const tileType = (tx, ty) => (broken.has(key(tx, ty)) ? T.FLOOR : map.get(tx, ty));
+    const isBlock = (tx, ty) => { if (tx < 0 || ty < 0 || tx >= w || ty >= h) return false; const t = tileType(tx, ty); return t === T.WALL || t === T.SOLID || t === T.CRATE; };
+    const isBushT = (tx, ty) => { if (tx < 0 || ty < 0 || tx >= w || ty >= h) return false; return tileType(tx, ty) === T.BUSH; };
+    /* Grossflaechige Helligkeitsflecken (fest pro Karte, damit Neuzeichnen passt) */
+    const mr = new KA.RNG(777 + w * 31 + h);
+    const MOT = [];
+    for (let k = 0; k < 16; k++) MOT.push([mr.range(0, w * S), mr.range(0, h * S), mr.range(S * 2, S * 5), k % 2]);
+    const marks = map.markers || {};
+    const markList = [['S', 'safe'], ['T', 'safe'], ['O', 'zone'], ['K', 'spawn']];
+    const markPts = [];
+    markList.forEach(([ch, name]) => (marks[ch] || []).forEach(p => markPts.push([Math.floor(p.x), Math.floor(p.y), name, 0.85])));
+    ((map.spawns || {}).P || []).forEach(p => markPts.push([Math.floor(p.x), Math.floor(p.y), 'spawn', 0.8]));
+
+    /* Malt den Bereich x0..x1, y0..y1 (Kacheln) komplett neu */
+    function paintRegion(x0, y0, x1, y1) {
+      x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(w - 1, x1); y1 = Math.min(h - 1, y1);
+      if (x0 > x1 || y0 > y1) return;
       bg.save();
-      bg.translate(tx * S + S / 2, ty * S + S / 2);
-      bg.rotate(rot);
-      bg.drawImage(KA.Textures.canvas('floor_' + theme + '_' + v), -S / 2, -S / 2, S, S);
-      bg.restore();
-      const t = map.get(tx, ty);
-      if (t === T.WATER) { bg.fillStyle = 'rgba(16,86,160,0.5)'; bg.fillRect(tx * S, ty * S, S, S); }
-      if (t === T.GOAL0 || t === T.GOAL1) {
-        const mine = (t === T.GOAL0) === (lt === 0);
-        bg.drawImage(KA.Textures.canvas(mine ? 'mark_goal0' : 'mark_goal1'), tx * S, ty * S, S, S);
+      bg.beginPath(); bg.rect(x0 * S, y0 * S, (x1 - x0 + 1) * S, (y1 - y0 + 1) * S); bg.clip();
+      /* 1. Boden je Kachel: Variante, Drehung, Wasser, Tor */
+      for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+        const v = Math.floor(hash2(tx, ty, 3) * 3) % 3, rot = Math.floor(hash2(tx, ty, 9) * 4) * Math.PI / 2;
+        bg.save();
+        bg.translate(tx * S + S / 2, ty * S + S / 2);
+        bg.rotate(rot);
+        bg.drawImage(KA.Textures.canvas('floor_' + theme + '_' + v), -S / 2, -S / 2, S, S);
+        bg.restore();
+        const t = tileType(tx, ty);
+        if (t === T.WATER) { bg.fillStyle = 'rgba(16,86,160,0.5)'; bg.fillRect(tx * S, ty * S, S, S); }
+        if (t === T.GOAL0 || t === T.GOAL1) bg.drawImage(KA.Textures.canvas((t === T.GOAL0) === (lt === 0) ? 'mark_goal0' : 'mark_goal1'), tx * S, ty * S, S, S);
       }
-    }
-    const drawMarks = (list, name, alpha) => {
-      (list || []).forEach(p => {
-        const tx = Math.floor(p.x), ty = Math.floor(p.y);
-        if (tx < 0 || ty < 0 || tx >= w || ty >= h) return;
-        bg.globalAlpha = alpha;
-        bg.drawImage(KA.Textures.canvas('mark_' + name), tx * S - S * 0.25, ty * S - S * 0.25, S * 1.5, S * 1.5);
+      /* 2. Grossflaechige Tonung */
+      MOT.forEach(m => {
+        const gr = bg.createRadialGradient(m[0], m[1], 0, m[0], m[1], m[2]);
+        const c = m[3] ? '0,0,0' : '255,255,255';
+        gr.addColorStop(0, 'rgba(' + c + ',' + (m[3] ? 0.07 : 0.1) + ')');
+        gr.addColorStop(1, 'rgba(' + c + ',0)');
+        bg.fillStyle = gr;
+        bg.fillRect(m[0] - m[2], m[1] - m[2], m[2] * 2, m[2] * 2);
+      });
+      /* 3. Kachelraster (dezent) und Dekor auf freien Boden-Kacheln */
+      for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+        const t = tileType(tx, ty);
+        if (t !== T.FLOOR) continue;
+        if ((tx + ty) & 1) { bg.fillStyle = 'rgba(40,30,70,0.05)'; bg.fillRect(tx * S, ty * S, S, S); }
+        bg.strokeStyle = 'rgba(40,30,70,0.09)'; bg.lineWidth = Math.max(1, S * 0.04);
+        bg.strokeRect(tx * S + 0.5, ty * S + 0.5, S - 1, S - 1);
+        const h1 = hash2(tx, ty, 61), h2 = hash2(tx, ty, 62), h3 = hash2(tx, ty, 63), h4 = hash2(tx, ty, 64);
+        if (h1 < 0.38) {                                          // Grasbueschel
+          for (let k = 0; k < 3; k++) {
+            const bx = tx * S + S * (0.2 + 0.6 * hash2(tx, ty, 70 + k)), by = ty * S + S * (0.75 + 0.2 * hash2(tx, ty, 80 + k));
+            bg.strokeStyle = rgba3(dec.tuft, 0.85); bg.lineWidth = Math.max(1, S * 0.05); bg.lineCap = 'round';
+            bg.beginPath(); bg.moveTo(bx, by); bg.lineTo(bx + (k - 1) * S * 0.07, by - S * (0.18 + 0.1 * k)); bg.stroke();
+          }
+        }
+        if (h2 < 0.07) {                                          // Bluemchen
+          const fx = tx * S + S * (0.25 + 0.5 * hash2(tx, ty, 90)), fy = ty * S + S * (0.25 + 0.5 * hash2(tx, ty, 91));
+          const fc = dec.flower[Math.floor(hash2(tx, ty, 92) * dec.flower.length)];
+          for (let k = 0; k < 5; k++) {
+            const a = k * TAU / 5;
+            bg.fillStyle = rgba3(fc, 0.95); bg.beginPath(); bg.arc(fx + Math.cos(a) * S * 0.05, fy + Math.sin(a) * S * 0.05, S * 0.04, 0, TAU); bg.fill();
+          }
+          bg.fillStyle = 'rgba(255,220,60,0.95)'; bg.beginPath(); bg.arc(fx, fy, S * 0.03, 0, TAU); bg.fill();
+        }
+        if (h3 < 0.1) {                                           // Steinchen
+          bg.fillStyle = rgba3(dec.stone, 0.9);
+          bg.beginPath(); bg.ellipse(tx * S + S * (0.2 + 0.6 * h4), ty * S + S * (0.3 + 0.5 * hash2(tx, ty, 95)), S * 0.06, S * 0.04, 0.4, 0, TAU); bg.fill();
+        }
+        if (h4 > 0.95) {                                          // Riss
+          bg.strokeStyle = 'rgba(60,40,30,0.35)'; bg.lineWidth = Math.max(1, S * 0.03);
+          const rx = tx * S + S * 0.3, ry = ty * S + S * 0.4;
+          bg.beginPath(); bg.moveTo(rx, ry); bg.lineTo(rx + S * 0.2, ry + S * 0.12); bg.lineTo(rx + S * 0.32, ry + S * 0.05); bg.stroke();
+        }
+      }
+      /* 4. Kontaktschatten und Umgebungsverdunkelung: Bloecke werfen weich nach unten rechts, Gebuesch leicht */
+      for (let ty = y0 - 3; ty <= y1 + 3; ty++) for (let tx = x0 - 3; tx <= x1 + 3; tx++) {
+        if (isBlock(tx, ty)) {
+          for (let k = 0; k < 3; k++) {
+            const e = 0.03 + k * 0.07;
+            bg.fillStyle = 'rgba(30,18,40,' + (k === 0 ? 0.2 : 0.11) + ')';
+            bg.fillRect((tx + 0.16 - e) * S, (ty + 0.24 - e) * S, (1 + 2 * e) * S, (1 + 2 * e) * S);
+          }
+        } else if (isBushT(tx, ty)) {
+          const gx = (tx + 0.5 + 0.12) * S, gy = (ty + 0.5 + 0.16) * S;
+          const gr = bg.createRadialGradient(gx, gy, 0, gx, gy, S * 0.62);
+          gr.addColorStop(0, 'rgba(20,50,30,0.28)'); gr.addColorStop(1, 'rgba(20,50,30,0)');
+          bg.fillStyle = gr; bg.fillRect(gx - S * 0.62, gy - S * 0.62, S * 1.24, S * 1.24);
+        }
+      }
+      /* 5. Markierungen (Mine, Tresor, Zone, Startpunkte) */
+      markPts.forEach(p => {
+        if (p[0] < x0 - 1 || p[0] > x1 + 1 || p[1] < y0 - 1 || p[1] > y1 + 1) return;
+        bg.globalAlpha = p[3];
+        bg.drawImage(KA.Textures.canvas('mark_' + p[2]), p[0] * S - S * 0.25, p[1] * S - S * 0.25, S * 1.5, S * 1.5);
         bg.globalAlpha = 1;
       });
-    };
-    const mk = map.markers || {};
-    drawMarks(mk.G, 'mine', 0.9);
-    drawMarks(mk.S, 'safe', 0.9);
-    drawMarks(mk.T, 'safe', 0.9);
-    drawMarks(mk.O, 'zone', 0.8);
-    drawMarks(mk.K, 'spawn', 0.7);
-    drawMarks((map.spawns || {}).P, 'spawn', 0.8);
+      bg.restore();
+    }
+    function rgba3(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
+    paintRegion(0, 0, w - 1, h - 1);
 
     const gtex = new THREE.CanvasTexture(bc);
     gtex.colorSpace = THREE.SRGBColorSpace;
@@ -238,6 +321,7 @@
     gtex.generateMipmaps = true;
     gtex.minFilter = THREE.LinearMipmapLinearFilter;
     ownTex.push(gtex);
+    let bakeDirty = false;
     const gmat = new THREE.MeshToonMaterial({ map: gtex, gradientMap: KA.Gfx.toonGradient });
     ownMat.push(gmat);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(w, h), gmat);
@@ -285,31 +369,29 @@
     mkDeco(deco.a, decoA, theme === 'city');
     mkDeco(deco.b, decoB, false);
 
-    /* ---- Mauern, unzerstoerbarer Rand, Kisten: in 11x11-Bloecke geteilt ---- */
+    /* ---- Mauern, unzerstoerbarer Rand, Kisten: in 11x11-Bloecke geteilt, ohne Verdrehung ---- */
     const wmat = KA.Gfx.toon(0xffffff, { map: KA.Textures.get('wall_' + theme), vertexColors: true });
     const smat = KA.Gfx.toon(0xffffff, { map: KA.Textures.get('solid_' + theme), vertexColors: true });
     const cmat = KA.Gfx.toon(0xffffff, { map: KA.Textures.get('crate'), vertexColors: true });
-    const tileRef = new Map();                                     // Schluessel ty*w+tx -> { mesh, i, kind, rec }
+    const tileRef = new Map();                                     // Schluessel -> { mesh, i, kind, rec }
     const blockOf = (tx, ty) => Math.floor(tx / CH) + ',' + Math.floor(ty / CH);
 
-    /* Teilt eine Kachelliste in Bloecke und legt je Block ein InstancedMesh an */
     function addBlocks(list, geo, mat, kind, heightFn, name) {
       const blocks = new Map();
       list.forEach(t => {
-        const key = blockOf(t[0], t[1]);
-        if (!blocks.has(key)) blocks.set(key, []);
-        blocks.get(key).push(t);
+        const bk = blockOf(t[0], t[1]);
+        if (!blocks.has(bk)) blocks.set(bk, []);
+        blocks.get(bk).push(t);
       });
       const out = [];
       blocks.forEach(arr => {
         const im = instMesh(geo, mat, arr.length, name, true);
         arr.forEach(([tx, ty], i) => {
           const hh = heightFn(tx, ty);
-          const jit = (hash2(tx, ty, 17) - 0.5) * 0.04;
-          setM(im, i, tx + 0.5, hh / 2, ty + 0.5, 1 + jit, hh, 1 + jit * 0.6, (hash2(tx, ty, 23) - 0.5) * 0.08);
-          const k = 0.94 + hash2(tx, ty, 31) * 0.12;
+          setM(im, i, tx + 0.5, hh / 2, ty + 0.5, 1, hh, 1, 0);
+          const k = 0.95 + hash2(tx, ty, 31) * 0.08;
           im.setColorAt(i, new THREE.Color(k, k, k));
-          tileRef.set(ty * w + tx, { mesh: im, i, kind });
+          tileRef.set(key(tx, ty), { mesh: im, i, kind });
         });
         im.instanceMatrix.needsUpdate = true;
         if (im.instanceColor) im.instanceColor.needsUpdate = true;
@@ -320,18 +402,18 @@
       });
       return out;
     }
-    const walls = addBlocks(tiles.wall, geoWall(), wmat, 'wall', (tx, ty) => 0.9 + hash2(tx, ty, 5) * 0.2, 'walls');
+    const walls = addBlocks(tiles.wall, geoWall(), wmat, 'wall', (tx, ty) => 0.98 + hash2(tx, ty, 5) * 0.04, 'walls');
     const solids = addBlocks(tiles.solid, geoSolid(), smat, 'solid', () => 1.25, 'solids');
-    const crates = addBlocks(tiles.crate, geoCrate(), cmat, 'crate', (tx, ty) => 0.9 + hash2(tx, ty, 41) * 0.08, 'crates');
+    const crates = addBlocks(tiles.crate, geoCrate(), cmat, 'crate', () => 0.92, 'crates');
 
-    /* ---- Gebuesch: je Block ein Mesh mit eigenen Transparenzwerten; Attribute teilen die Basisgeometrie ---- */
+    /* ---- Gebuesch: je Block ein Mesh; Transparenz pro Instanz; Themenfarbe als Materialtoenung ---- */
     const bushRecs = [];
-    const bushIndex = new Map();                                   // Schluessel -> { rec, i }
+    const bushIndex = new Map();
     const uTime = { value: 0 };
     if (tiles.bush.length) {
       const base = bushGeometry();
       ownGeo.push(base);
-      const bmat = new THREE.MeshToonMaterial({ map: KA.Textures.get('bush'), vertexColors: true, gradientMap: KA.Gfx.toonGradient, transparent: true });
+      const bmat = new THREE.MeshToonMaterial({ map: KA.Textures.get('bush'), vertexColors: true, gradientMap: KA.Gfx.toonGradient, transparent: true, color: new THREE.Color(dec.bush) });
       bmat.onBeforeCompile = sh => {
         sh.uniforms.uTime = uTime;
         sh.vertexShader = sh.vertexShader
@@ -343,7 +425,7 @@
             '#else',
             '  float bushPh = 0.0;',
             '#endif',
-            '  float swayAmt = clamp(position.y, 0.0, 1.2) * 0.075;',
+            '  float swayAmt = clamp(position.y, 0.0, 1.2) * 0.065;',
             '  transformed.x += sin(uTime * 2.2 + bushPh) * swayAmt;',
             '  transformed.z += cos(uTime * 1.7 + bushPh * 0.7) * swayAmt * 0.6;',
             '  vFade = aFade;'
@@ -352,13 +434,13 @@
           .replace('#include <common>', '#include <common>\nvarying float vFade;')
           .replace('#include <alphatest_fragment>', 'diffuseColor.a *= vFade;\n#include <alphatest_fragment>');
       };
-      bmat.customProgramCacheKey = () => 'ka-bush';
+      bmat.customProgramCacheKey = () => 'ka-bush2';
       ownMat.push(bmat);
       const blocks = new Map();
       tiles.bush.forEach(t => {
-        const key = blockOf(t[0], t[1]);
-        if (!blocks.has(key)) blocks.set(key, []);
-        blocks.get(key).push(t);
+        const bk = blockOf(t[0], t[1]);
+        if (!blocks.has(bk)) blocks.set(bk, []);
+        blocks.get(bk).push(t);
       });
       blocks.forEach(arr => {
         const g = new THREE.BufferGeometry();
@@ -369,10 +451,10 @@
         const im = instMesh(g, bmat, arr.length, 'bushes', true);
         const rec = { mesh: im, geo: g, fade, target: new Float32Array(arr.length).fill(1), dirty: false };
         arr.forEach(([tx, ty], i) => {
-          const sc = 1 + (hash2(tx, ty, 51) - 0.5) * 0.12;
+          const sc = 1.02 + (hash2(tx, ty, 51) - 0.5) * 0.08;
           setM(im, i, tx + 0.5, 0, ty + 0.5, sc, sc, sc, hash2(tx, ty, 53) * TAU);
-          bushIndex.set(ty * w + tx, { rec, i });
-          tileRef.set(ty * w + tx, { mesh: im, i, kind: 'bush', rec });
+          bushIndex.set(key(tx, ty), { rec, i });
+          tileRef.set(key(tx, ty), { mesh: im, i, kind: 'bush', rec });
         });
         im.instanceMatrix.needsUpdate = true;
         im.castShadow = false;
@@ -438,31 +520,44 @@
       water = { mesh: wm, uniforms: wuni };
     }
 
-    /* ---- Tore: vier Pfosten je Torkachel, Farbe relativ zum Spieler ---- */
-    let pillars = null;
-    const goalTiles = tiles.goal0.map(t => [t, 0]).concat(tiles.goal1.map(t => [t, 1]));
-    if (goalTiles.length) {
-      const pmat = KA.Gfx.toon(0xffffff, { emissive: '#ffffff', emissiveIntensity: 0.35 });
-      pillars = instMesh(geoPost(), pmat, goalTiles.length * 4, 'goalPosts', false);
-      let i = 0;
-      goalTiles.forEach(([[tx, ty], team]) => {
-        const c = new THREE.Color(colorFor(team));
-        [[0.08, 0.08], [0.92, 0.08], [0.08, 0.92], [0.92, 0.92]].forEach(([ox, oy]) => {
-          setM(pillars, i, tx + ox, 0, ty + oy, 1, 1, 1, 0);
-          pillars.setColorAt(i, c);
-          i++;
-        });
-      });
-      pillars.instanceMatrix.needsUpdate = true;
-      if (pillars.instanceColor) pillars.instanceColor.needsUpdate = true;
-      group.add(pillars);
-      ownInst.push(pillars);
+    /* ---- Tore: Pfosten, Latte und Netz je Torbereich in Teamfarbe (relativ zum Spieler) ---- */
+    const frameMat = KA.Gfx.toon(0xffffff, { vertexColors: true });
+    function buildGoal(team, tl) {
+      if (!tl.length) return;
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      tl.forEach(([tx, ty]) => { x0 = Math.min(x0, tx); y0 = Math.min(y0, ty); x1 = Math.max(x1, tx + 1); y1 = Math.max(y1, ty + 1); });
+      const cxm = (x0 + x1) / 2, cym = (y0 + y1) / 2;
+      const outerY = cym > h / 2 ? y1 : y0, fieldY = cym > h / 2 ? y0 : y1;   // Netz zur Kartenkante, Latte zum Feld
+      const col = lin(colorFor(team)), HH = 1.3, TT = 0.13;
+      const parts = [];
+      const box = (x, y, z, sx, sy, sz) => parts.push({ geo: geoBox(), m: xform(x, y, z, sx, sy, sz), col });
+      [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].forEach(([x, y]) => box(x, HH / 2, y, TT, HH, TT));
+      box(cxm, HH, fieldY, x1 - x0 + TT, TT, TT);
+      box(x0, HH, cym, TT, TT, y1 - y0);
+      box(x1, HH, cym, TT, TT, y1 - y0);
+      const fg = mergeParts(parts);
+      ownGeo.push(fg);
+      const fm = new THREE.Mesh(fg, frameMat);
+      fm.castShadow = false;
+      group.add(fm);
+      ownInst.push(fm);
+      /* Netz: Rueckwand und Seiten, halbtransparent in Teamfarbe */
+      const nmat = new THREE.MeshBasicMaterial({ map: KA.Textures.get('net'), color: new THREE.Color(colorFor(team)), transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
+      ownMat.push(nmat);
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, HH), nmat);
+      back.position.set(cxm, HH / 2, outerY);
+      const sideA = new THREE.Mesh(new THREE.PlaneGeometry(y1 - y0, HH), nmat);
+      sideA.rotation.y = Math.PI / 2; sideA.position.set(x0, HH / 2, cym);
+      const sideB = sideA.clone(); sideB.position.set(x1, HH / 2, cym);
+      [back, sideA, sideB].forEach(m => { ownGeo.push(m.geometry); group.add(m); ownInst.push(m); });
     }
+    buildGoal(0, tiles.goal0);
+    buildGoal(1, tiles.goal1);
 
-    /* ---- Pickups, Kisten-Strukturen (dynamisch) ---- */
-    const gems = instMesh(geoGem(), KA.Gfx.toon('#4be36a', { emissive: '#1f8f3c', emissiveIntensity: 0.5 }), 64, 'gems', false);
+    /* ---- Pickups (Kristall violett, Kraftwuerfel gross und leuchtend), Kisten-Strukturen ---- */
+    const gems = instMesh(geoGem(), KA.Gfx.toon('#b04bff', { emissive: '#5a1aa8', emissiveIntensity: 0.6 }), 64, 'gems', false);
     gems.count = 0;
-    const cubes = instMesh(geoCube(), KA.Gfx.toon('#ffd23a', { emissive: '#d9730a', emissiveIntensity: 0.6 }), 48, 'cubes', false);
+    const cubes = instMesh(geoPower(), KA.Gfx.toon('#d976ff', { emissive: '#a02fe0', emissiveIntensity: 0.9 }), 48, 'cubes', false);
     cubes.count = 0;
     const boxes = instMesh(geoCrate(), cmat, 64, 'boxes', false);
     boxes.count = 0;
@@ -471,42 +566,65 @@
     [gems, cubes, boxes].forEach(m => { group.add(m); ownInst.push(m); });
     group.add(ballMesh);
 
-    /* ---- Welt-Objekt mit Methoden (Closures auf W) ---- */
+    /* ---- Gemine (Modus gemgrab): Modell im Zentrum, pulsiert vor dem Auswurf ---- */
+    let mineObj = null, mineCrystals = [];
+    function ensureMine(sim2) {
+      if (mineObj || !sim2.modeState || !sim2.modeState.mine) return;
+      const mine = sim2.modeState.mine;
+      mineObj = new THREE.Group();
+      mineObj.position.set(mine.x, 0, mine.y);
+      const rock = new THREE.Mesh(sg('mineRock', () => new THREE.DodecahedronGeometry(0.62, 0).scale(1.3, 0.55, 1.3).translate(0, 0.2, 0)), KA.Gfx.toon('#7d6b8f'));
+      mineObj.add(rock);
+      const cm = KA.Gfx.toon('#c04bff', { emissive: '#8a1fd0', emissiveIntensity: 0.8 });
+      [[0, 0, 0.95, 1.1], [0.42, -0.22, 0.78, 0.9], [-0.38, 0.22, 0.72, 0.85], [0.12, 0.4, 0.62, 0.7], [-0.1, -0.42, 0.6, 0.7]].forEach(c => {
+        const cr = new THREE.Mesh(geoCrystal(), cm);
+        cr.position.set(c[0], 0.45 + c[2] * 0.25, c[1]);
+        cr.scale.setScalar(c[3]);
+        cr.rotation.y = c[0] * 3;
+        mineObj.add(cr);
+        mineCrystals.push(cr);
+      });
+      group.add(mineObj);
+    }
+
+    /* ---- Welt-Objekt mit Methoden ---- */
     const W = {
       group, w, h, theme, localTeam: lt, colorFor,
-      ground, walls, solids, crates, water, pillars,
+      ground, walls, solids, crates, water,
       gems, cubes, boxes, ballMesh,
-      structures: new Map(),
+      structures: new Map(), glows: [],
       breakers: [], ballRot: new THREE.Euler(),
       time: 0,
-      applyShadows, breakTile, setBushFade, resetBushFade, update, dispose
+      applyShadows, breakTile, setBushFade, resetBushFade, update, glowSpots, dispose
     };
 
     function applyShadows(on) {
       const set = (m) => { if (m) m.castShadow = !!on; };
       walls.forEach(set); solids.forEach(set); crates.forEach(set);
-      set(boxes); set(ballMesh);
+      set(boxes); set(ballMesh); set(cubes); set(gems);
       W.structures.forEach(rec => rec.obj.traverse(o => { if (o.isMesh) o.castShadow = !!on; }));
     }
 
-    /* Kachel zerstoert: Instanz schrumpft, Art der Kachel fuer die Truemmer zurueckgeben */
+    /* Kachel zerstoert: Instanz schrumpft, Boden im Umkreis wird neu gemalt (Schatten weg) */
     function breakTile(tx, ty) {
-      const key = ty * w + tx;
-      const ref = tileRef.get(key);
+      const k = key(tx, ty);
+      const ref = tileRef.get(k);
       if (!ref) return null;
-      tileRef.delete(key);
+      tileRef.delete(k);
+      broken.add(k);
       const pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), m0 = new THREE.Matrix4();
       ref.mesh.getMatrixAt(ref.i, m0);
       m0.decompose(pos, q, sc);
       W.breakers.push({ mesh: ref.mesh, i: ref.i, t: 0, pos, scale: sc, q });
-      ref.mesh.boundingSphere = null;                                 // Kugel neu berechnen (Matrizen geaendert)
+      ref.mesh.boundingSphere = null;
       if (ref.kind === 'bush') ref.rec.target[ref.i] = 0;
+      paintRegion(tx - 3, ty - 3, tx + 3, ty + 3);
+      bakeDirty = true;
       return { kind: ref.kind, x: tx + 0.5, y: ty + 0.5 };
     }
 
-    /* Gebuesch: Zielwert der Transparenz (0..1), gilt bis resetBushFade */
     function setBushFade(tx, ty, a) {
-      const ref = bushIndex.get(ty * w + tx);
+      const ref = bushIndex.get(key(tx, ty));
       if (!ref || ref.rec.target[ref.i] === 0) return;
       ref.rec.target[ref.i] = a;
       ref.rec.dirty = true;
@@ -520,9 +638,13 @@
       }
     }
 
-    /* Pro Frame: Wasser, Gebuesch, Zerstoerung, Pickups, Strukturen, Ball */
+    /* Lichtpfuetzen unter Pickups und Mine (vom Renderer als Decals gezeichnet) */
+    function glowSpots() { return W.glows; }
+
+    /* Pro Frame: Boden, Wasser, Gebuesch, Zerstoerung, Mine, Pickups, Strukturen, Ball */
     function update(dt, time, simNow, alpha, unitOf) {
       W.time = time;
+      if (bakeDirty) { gtex.needsUpdate = true; bakeDirty = false; }
       if (water) water.uniforms.uTime.value = time;
       uTime.value = time;
       const k = 1 - Math.exp(-dt * 9);
@@ -550,20 +672,44 @@
         }
         b.mesh.instanceMatrix.needsUpdate = true;
       }
-      syncPickups(simNow, alpha, time);
+      W.glows.length = 0;
+      ensureMine(simNow);
+      if (mineObj) syncMine(simNow, time, dt);
+      syncPickups(simNow, alpha, time, dt);
       syncStructures(simNow, alpha, time, unitOf, dt);
       syncBall(simNow, alpha, dt);
     }
 
-    function syncPickups(sim2, alpha, time) {
+    function syncMine(sim2, time, dt) {
+      const ms = sim2.modeState || {};
+      const t = ms.mineT == null ? 7 : ms.mineT;
+      const near = t < 1.6;                                       // kurz vor dem Auswurf: schnelles Pulsieren
+      const pulse = 1 + 0.05 * Math.sin(time * 2.6) + (near ? 0.22 * Math.abs(Math.sin(time * 15)) : 0);
+      mineObj.scale.setScalar(pulse);
+      mineCrystals.forEach((c, i) => { c.rotation.y += dt * (0.6 + i * 0.1); c.position.y += Math.sin(time * 2 + i) * 0.0008; });
+      W.glows.push({ x: mineObj.position.x, y: mineObj.position.z, size: 2.6 * pulse, c: '#c04bff', a: near ? 0.55 : 0.32 });
+    }
+
+    function syncPickups(sim2, alpha, time, dt) {
       let ng = 0, nc = 0;
       const list = sim2.pickups || [];
       for (let k = 0; k < list.length; k++) {
         const p = list[k];
         const x = lerp(p.px == null ? p.x : p.px, p.x, alpha), y = lerp(p.py == null ? p.y : p.py, p.y, alpha);
         const bob = 0.42 + Math.sin(time * 3.2 + (p.id | 0) * 1.7) * 0.07 + (p.z || 0);
-        if (p.kind === 'cube') { if (nc < 48) setM(cubes, nc++, x, bob, y, 1, 1, 1, time * 1.4 + (p.id | 0)); }
-        else if (ng < 64) setM(gems, ng++, x, bob, y, 1, 1, 1, time * 1.8 + (p.id | 0) * 0.5);
+        if (p.kind === 'cube') {
+          if (nc < 48) {
+            const pu = 1 + 0.08 * Math.sin(time * 4 + (p.id | 0));
+            setM(cubes, nc++, x, bob + 0.12, y, pu, pu, pu, time * 1.4 + (p.id | 0));
+          }
+          if (W.glows.length < 14) W.glows.push({ x, y, size: 1.5, c: '#d976ff', a: 0.55 });
+        } else {
+          if (ng < 64) setM(gems, ng++, x, bob, y, 1, 1, 1, time * 1.8 + (p.id | 0) * 0.5);
+          if (W.glows.length < 14) W.glows.push({ x, y, size: 1.1, c: '#b04bff', a: 0.4 });
+          if (KA.VFX.ready && Math.random() < dt * 2.2) {
+            KA.VFX.emit('add', { x: x + (Math.random() - 0.5) * 0.5, y: bob + 0.3 + Math.random() * 0.2, z: y + (Math.random() - 0.5) * 0.5, cell: 'star', c: '#f3d6ff', s0: 0.14, s1: 0.02, life: 0.45, spin: 4, drag: 0.5, a1: 0 });
+          }
+        }
       }
       gems.count = ng; cubes.count = nc;
       gems.instanceMatrix.needsUpdate = true;
@@ -607,18 +753,8 @@
         const trim = new THREE.Mesh(sg('safeTrim', () => roundedBox(1.06, 0.1, 0.88, 0.04, 1).translate(0, 0.75, 0)), KA.Gfx.toon('#ffd23a', { emissive: '#8a5a00', emissiveIntensity: 0.4 }));
         const lock = new THREE.Mesh(sg('safeLock', () => new THREE.SphereGeometry(0.12, 8, 6).translate(0, 0.62, 0.44)), KA.Gfx.toon('#ffe27a', { emissive: '#ffb020', emissiveIntensity: 0.6 }));
         obj.add(body, trim, lock);
-      } else if (s.kind === 'mine') {
-        const base = new THREE.Mesh(sg('mineBase', () => new THREE.DodecahedronGeometry(0.5, 0).scale(1.2, 0.6, 1.2).translate(0, 0.2, 0)), KA.Gfx.toon('#7d6b8f'));
-        obj.add(base);
-        const cm = KA.Gfx.toon('#c04bff', { emissive: '#8a1fd0', emissiveIntensity: 0.7 });
-        [[0, 0, 0.9, 1], [0.3, -0.2, 0.7, 0.8], [-0.28, 0.18, 0.65, 0.7], [0.1, 0.3, 0.55, 0.6]].forEach(c => {
-          const cr = new THREE.Mesh(geoCrystal(), cm);
-          cr.position.set(c[0], 0.42 + c[2] * 0.2, c[1]);
-          cr.scale.setScalar(c[3]);
-          obj.add(cr);
-        });
       } else {
-        const cube = new THREE.Mesh(geoCube(), KA.Gfx.toon(col));
+        const cube = new THREE.Mesh(geoCrate(), KA.Gfx.toon(col));
         cube.position.y = 0.3;
         obj.add(cube);
       }
@@ -640,14 +776,14 @@
 
     /* Freigabe aller matchbezogenen Objekte. Geteilte Geometrien und Materialien bleiben. */
     function dispose() {
-      ownInst.forEach(m => { group.remove(m); m.dispose(); });
+      ownInst.forEach(m => { group.remove(m); if (m.dispose) m.dispose(); });
       ownTex.forEach(t => t.dispose());
       ownMat.forEach(m => m.dispose());
       ownGeo.forEach(g => g.dispose());
       W.structures.forEach(rec => { if (rec.turret) rec.turret.dispose(); });
       W.structures.clear();
       group.clear();
-      tileRef.clear(); bushIndex.clear(); W.breakers.length = 0; bushRecs.length = 0;
+      tileRef.clear(); bushIndex.clear(); W.breakers.length = 0; bushRecs.length = 0; W.glows.length = 0;
     }
 
     applyShadows(KA.Gfx.shadows);

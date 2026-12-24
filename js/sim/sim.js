@@ -1,6 +1,6 @@
 /* Krawall Arena - Simulation (Besitzer: H1 Engine). DOM-frei, deterministisch ueber sim.rng.
  * Schnittstelle siehe docs/ARCHITECTURE.md Abschnitt 6.
- * Aufteilung: sim.js (Zustand, Bewegung, Pickups, Ball, Ende), combat.js (Schaden, Projektile, Wuerfe, Flaechen),
+ * Aufteilung: sim.js (Zustand, Bewegung, Pickups, Ende; der Ball gehoert dem Modus H2), combat.js (Schaden, Projektile, Wuerfe, Flaechen),
  * abilities.js (Angriffe, Supers, Gadgets, Sternkraefte, Geschuetze/Minen). */
 (function (root) {
   'use strict';
@@ -341,7 +341,7 @@
       const reload = u.def.attack.reload || 1.5;
       if (u.ammo < u.maxAmmo) u.ammo = Math.min(u.maxAmmo, u.ammo + dt / reload);
       // Regeneration nach 3 s ohne Schaden/Angriff: 13 % maxHp pro Sekunde
-      if (u.regenBlock <= 0 && u.hp < u.maxHp) {
+      if (u.regenBlock <= 0 && u.burnT <= 0 && u.hp < u.maxHp) {   // Brand verhindert Regeneration
         u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.13 * (u.starState.regenMul || 1) * dt);
       }
       u.inBush = this.map.get(Math.floor(u.x), Math.floor(u.y)) === KA.T.BUSH;

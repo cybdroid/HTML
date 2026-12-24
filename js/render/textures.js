@@ -270,6 +270,31 @@
     return P.c;
   }
 
+  /* Gebuesch v2: Verlauf hell oben, dunkle Basis, gemalte Blatt-Tupfer */
+  function genBush2() {
+    const S = 256, P = painter(S, S, 13100), g = P.g, r = P.r;
+    const gr = g.createLinearGradient(0, 0, 0, S);
+    gr.addColorStop(0, rgba([168, 240, 132], 1));
+    gr.addColorStop(0.55, rgba([96, 190, 90], 1));
+    gr.addColorStop(1, rgba([36, 112, 56], 1));
+    g.fillStyle = gr; g.fillRect(0, 0, S, S);
+    for (let k = 0; k < 70; k++) P.blob(r.range(0, S), r.range(0, S), r.range(12, 26), r.pick([[200, 252, 160], [44, 128, 60], [120, 214, 104]]), 0.5);
+    for (let k = 0; k < 170; k++) P.dot(r.range(0, S), r.range(0, S), r.range(2.5, 6), r.pick([[226, 255, 190], [62, 154, 72], [28, 94, 44]]), 0.7);
+    P.speckle(90, 0.6, 1.6, [[236, 255, 210]], 0.5);
+    return P.c;
+  }
+
+  /* Netz fuer Tore: weisse Maschen auf transparentem Grund (Farbe kommt vom Material) */
+  function genNet() {
+    const S = 128, c = makeCanvas(S, S), g = c.getContext('2d');
+    g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 5;
+    for (let i = 0; i <= S; i += 32) {
+      g.beginPath(); g.moveTo(i, 0); g.lineTo(i, S); g.stroke();
+      g.beginPath(); g.moveTo(0, i); g.lineTo(S, i); g.stroke();
+    }
+    return c;
+  }
+
   function genWater() {
     const S = 256, P = painter(S, S, 15000), g = P.g, r = P.r;
     P.fill([64, 186, 232]);
@@ -442,7 +467,8 @@
       steps.push(() => put('solid_' + t, genSolid(t)));
     });
     steps.push(() => put('crate', genCrate()));
-    steps.push(() => put('bush', genBush()));
+    steps.push(() => put('bush', genBush2()));
+    steps.push(() => put('net', genNet()));
     steps.push(() => put('water', genWater()));
     steps.push(() => put('ball', genBall()));
     ['goal0', 'goal1', 'safe', 'mine', 'spawn', 'zone'].forEach(k => steps.push(() => put('mark_' + k, genMark(k))));

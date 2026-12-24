@@ -206,7 +206,9 @@
     handleBack() {
       if (UI.modalOpen) { UI.closeModal(); return; }
       if (KA.App && KA.App.state === 'match') {
-        if (!KA.App.paused && KA.HUD && KA.HUD.openPause) KA.HUD.openPause();
+        /* Pause offen: Zurueck setzt fort. Sonst Pause oeffnen. */
+        if (KA.App.paused) { if (KA.HUD && KA.HUD.closePause) KA.HUD.closePause(); }
+        else if (KA.HUD && KA.HUD.openPause) KA.HUD.openPause();
         return;
       }
       if (UI.stack.length || (UI.current && UI.current.id !== 'lobby')) { UI.back(); return; }
@@ -269,9 +271,10 @@
   /* Einmalig beim Boot: Ebenen verbinden, Zurueck-Taste, FPS-Anzeige */
   UI.init = function (uiEl, modalEl) {
     UI.uiRoot = uiEl;
-    UI.modalRoot = modalEl;
     uiEl.innerHTML = '';
-    modalEl.innerHTML = '';
+    /* In #modal liegt auch die Pause-Wurzel von H2 (HUD). Wir fassen nur eigene Knoten an. */
+    UI.modalRoot = h('div', { class: 'ui-modal-layer' });
+    modalEl.appendChild(UI.modalRoot);
     UI.toastRoot = h('div', { class: 'toasts' });
     UI.fpsEl = h('div', { class: 'fps-badge', text: '' });
     modalEl.appendChild(UI.toastRoot);
