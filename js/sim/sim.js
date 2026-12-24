@@ -11,7 +11,7 @@
 
   const DEFAULT_DURATION = 120;      // Sekunden, falls der Modus keine Dauer angibt
   const COUNTDOWN = 3;               // Sekunden vor dem Start
-  const AIM_LEAD = 0.12;             // leichte Vorhalte beim Auto-Zielen (Anteil der Zielgeschwindigkeit)
+  const AIM_LEAD = 0.8;              // Anteil der berechneten Flugzeit, um den vorgehalten wird (leichte Vorhalte)
 
   /* Zeichen -> Kacheltyp. Marker (Spawn/Ziele) sind begehbarer Boden. */
   const CHAR_TILE = {
@@ -485,11 +485,15 @@
   }
 
   /* Automatisches Zielen: Richtung zum naechsten sichtbaren Gegner (mit leichter Vorhalte), sonst Blickrichtung */
-  Sim.prototype.autoAim = function (u, range) {
+  Sim.prototype.autoAim = function (u, range, spd) {
     const t = this.nearestEnemy(u, range + 1, { structures: false, lineOfSight: false });
     if (!t) return { dx: Math.cos(u.facing), dy: Math.sin(u.facing), mag: 1, target: null };
+    // Vorhalte: Flugzeit = Abstand / Geschossgeschwindigkeit, nur fuer Projektile (spd > 0) und nur auf Einheiten
     let tx = t.x, ty = t.y;
-    if (t.brawlerId) { tx += (t.vx || 0) * AIM_LEAD; ty += (t.vy || 0) * AIM_LEAD; }   // Vorhalte nur fuer Einheiten
+    if (t.brawlerId && spd > 0) {
+      const lead = Math.min(0.6, Math.hypot(t.x - u.x, t.y - u.y) / spd) * AIM_LEAD;
+      tx += (t.vx || 0) * lead; ty += (t.vy || 0) * lead;
+    }
     const dx = tx - u.x, dy = ty - u.y, d = Math.hypot(dx, dy) || 1;
     return { dx: dx / d, dy: dy / d, mag: Math.min(1, d / range), target: t };
   };

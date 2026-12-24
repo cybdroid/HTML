@@ -127,9 +127,7 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
 
 /* ---------- Banner (gross, animiert) und Toast ---------- */
 .hud-banner{position:absolute;left:50%;top:calc(var(--sh) * 0.3);transform:translate(-50%,-50%);z-index:6;
-  text-align:center;opacity:0;white-space:nowrap;}
-.hud-banner.show{animation:hudPop 2s ease-out forwards;}
-.hud-banner.quick{animation:hudPopQ .9s ease-out forwards;}
+  text-align:center;opacity:0;white-space:nowrap;pointer-events:none;}
 .hud-btext{font-family:var(--font-display);font-size:calc(var(--u)*11);line-height:.95;color:#ffd23a;
   -webkit-text-stroke:calc(var(--u)*1.2) #1b0c3f;paint-order:stroke fill;text-shadow:0 calc(var(--u)*1.4) 0 #1b0c3f;transform:rotate(-3deg);}
 .hud-bsub{font-family:var(--font-text);font-weight:900;font-size:calc(var(--u)*3);color:#fff;
@@ -137,20 +135,6 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
 .hud-banner.blue .hud-btext{color:#7fc8ff;}
 .hud-banner.red .hud-btext{color:#ff7a7a;}
 .hud-banner.green .hud-btext{color:#7dff9e;}
-@keyframes hudPop{
-  0%{opacity:0;transform:translate(-50%,-50%) scale(2.4);}
-  12%{opacity:1;transform:translate(-50%,-50%) scale(.92);}
-  20%{transform:translate(-50%,-50%) scale(1.05);}
-  28%{transform:translate(-50%,-50%) scale(1);}
-  80%{opacity:1;transform:translate(-50%,-50%) scale(1);}
-  100%{opacity:0;transform:translate(-50%,-50%) scale(1.15);}
-}
-@keyframes hudPopQ{
-  0%{opacity:0;transform:translate(-50%,-50%) scale(1.8);}
-  18%{opacity:1;transform:translate(-50%,-50%) scale(1);}
-  70%{opacity:1;}
-  100%{opacity:0;}
-}
 .hud-toast{position:absolute;left:50%;top:calc(var(--safe-t) + var(--u)*26);transform:translateX(-50%);
   font-family:var(--font-text);font-weight:900;font-size:calc(var(--u)*2.6);color:#fff;white-space:nowrap;
   -webkit-text-stroke:calc(var(--u)*.5) #0b0624;paint-order:stroke fill;transition:opacity .4s;opacity:0;}
@@ -393,11 +377,13 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
   background:repeating-linear-gradient(45deg,#4a2fa0 0 calc(var(--u)*2),#3a2280 calc(var(--u)*2) calc(var(--u)*4));border-radius:calc(var(--u)*1.5);border:calc(var(--u)*.6) solid #1b0c3f;}
 
 /* ---------- Detail ---------- */
-.detail-body{flex:1;min-height:0;display:grid;grid-template-columns:36% 1fr;gap:calc(var(--u)*2);}
+.detail-body{flex:1;min-height:0;display:grid;grid-template-columns:36% 1fr;grid-template-rows:minmax(0,1fr);gap:calc(var(--u)*2);}
 .detail-figure{position:relative;touch-action:none;}
 .detail-tag{position:absolute;left:calc(var(--u)*1);top:calc(var(--u)*1);display:flex;gap:calc(var(--u)*1);}
 .detail-tag .tag.light{color:#1b0c3f;}
 .detail-info{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:calc(var(--u)*2);padding-right:calc(var(--u)*1);}
+.detail-info>*{flex:none;}
+.detail-info{padding-bottom:calc(var(--u)*3);}
 .detail-title{display:flex;align-items:baseline;gap:calc(var(--u)*2);}
 .detail-title h2{margin:0;font-family:var(--font-display);font-weight:400;font-size:calc(var(--u)*7);color:#ffd23a;text-shadow:0 calc(var(--u)*.9) 0 #1b0c3f;}
 .detail-sub{font-size:calc(var(--u)*3.3);opacity:.9;}
@@ -430,7 +416,7 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
 .skin-state.price{color:#ff8fd0;}
 
 /* ---------- Modi ---------- */
-.modes-body{flex:1;min-height:0;display:grid;grid-template-columns:calc(var(--u)*44) 1fr;gap:calc(var(--u)*2);}
+.modes-body{flex:1;min-height:0;display:grid;grid-template-columns:calc(var(--u)*44) 1fr;grid-template-rows:minmax(0,1fr);gap:calc(var(--u)*2);}
 .mode-list{display:flex;flex-direction:column;gap:calc(var(--u)*1.5);min-height:0;padding:calc(var(--u)*.5);}
 .mode-item{display:flex;align-items:center;gap:calc(var(--u)*2);padding:calc(var(--u)*1.6) calc(var(--u)*2);border-radius:calc(var(--u)*3);
   background:linear-gradient(180deg,#34207a,#1d0f4a);border:calc(var(--u)*.8) solid #1b0c3f;box-shadow:inset 0 0 0 calc(var(--u)*.6) var(--mc,#3f8dff),0 calc(var(--u)*1.2) 0 #1b0c3f;color:#fff;cursor:pointer;text-align:left;}
@@ -560,7 +546,7 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
 .settings-foot{display:flex;justify-content:flex-end;}
 
 /* ---------- Ergebnis ---------- */
-.result-body{flex:1;min-height:0;display:grid;grid-template-columns:36% 1fr;gap:calc(var(--u)*2);}
+.result-body{flex:1;min-height:0;display:grid;grid-template-columns:36% 1fr;grid-template-rows:minmax(0,1fr);gap:calc(var(--u)*2);}
 .result-figure{position:relative;touch-action:none;}
 .result-panel{min-height:0;display:flex;flex-direction:column;gap:calc(var(--u)*1.6);overflow:hidden;padding-left:calc(var(--u)*3);
   background:linear-gradient(90deg,rgba(20,10,56,0) 0%,rgba(20,10,56,.86) 12%,rgba(20,10,56,.92) 100%);}
@@ -939,7 +925,7 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
       id: 'bolzen', name: 'Bolzen', title: 'Schrauber-Bot', role: 'Scharfschütze', rarity: 'rare',
       color: '#ff8a1f', color2: '#4a5568',
       desc: 'Ein Werkstattroboter mit Dauerfeuer. Wer stillsteht, wird vernagelt.',
-      hp: 5200, speed: 2.55, radius: 0.42,
+      hp: 4700, speed: 2.55, radius: 0.42,
       attack: { kind: 'burst', name: 'Nagelsalve', desc: 'Sechs schnelle Nägel in gerader Linie.', damage: 110, count: 6, interval: 0.085, range: 9.2, projSpeed: 15, projRadius: 0.14, reload: 1.7, cooldown: 0.65, charge: 0.05, style: 'nail' },
       super: { kind: 'barrage', name: 'Bohrsturm', desc: 'Zwölf Bohrer durchschlagen Gegner und Mauern.', damage: 100, count: 12, interval: 0.06, range: 11, projSpeed: 17, projRadius: 0.2, pierce: true, breaksWalls: true, charge: 0.02, style: 'drill' },
       gadget: { kind: 'reload', name: 'Schnelllader', desc: 'Füllt sofort die ganze Munition auf.', uses: 3, cd: 6 },
@@ -951,7 +937,7 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
       desc: 'Dickes Fell, dicke Handschuhe. Brumm springt mitten ins Getümmel.',
       hp: 6200, speed: 2.8, radius: 0.5,
       attack: { kind: 'melee', name: 'Tatzenhagel', desc: 'Vier Schläge auf kurze Distanz.', damage: 350, count: 4, interval: 0.09, range: 2.9, width: 1.1, reload: 0.95, cooldown: 0.45, charge: 0.08, style: 'punch' },
-      super: { kind: 'leap', name: 'Bärenbombe', desc: 'Springt über Mauern und kracht auf den Zielort.', damage: 880, range: 9, radius: 2.4, time: 0.95, knockback: 1.8, breaksWalls: true, charge: 0.12, style: 'slam' },
+      super: { kind: 'leap', name: 'Bärenbombe', desc: 'Springt über Mauern und kracht auf den Zielort.', damage: 750, range: 9, radius: 2.4, time: 0.95, knockback: 1.8, breaksWalls: true, charge: 0.12, style: 'slam' },
       gadget: { kind: 'shield', name: 'Dickes Fell', desc: '3 s lang 45 % weniger Schaden.', uses: 3, cd: 7, reduce: 0.45, time: 3 },
       star: { kind: 'lowHpArmor', name: 'Letztes Gebrüll', desc: 'Unter 40 % Leben 30 % weniger Schaden.', below: 0.4, reduce: 0.3 }
     },
@@ -960,8 +946,8 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
       color: '#ff5a2a', color2: '#ffd23a',
       desc: 'Wirft brodelnde Kolben über Mauern und lässt den Boden brennen.',
       hp: 3400, speed: 2.5, radius: 0.42,
-      attack: { kind: 'lob', name: 'Glutkolben', desc: 'Fliegt über Mauern und hinterlässt eine Feuerpfütze.', damage: 550, range: 7.6, radius: 1.35, flight: 0.85, puddle: { time: 1.6, tick: 0.4, dps: 380 }, reload: 1.9, cooldown: 0.5, charge: 0.22, style: 'flask' },
-      super: { kind: 'rain', name: 'Glutregen', desc: 'Fünf Kolben prasseln auf ein großes Gebiet.', damage: 590, count: 5, range: 8.6, radius: 1.5, scatter: 2.1, flight: 1.0, puddle: { time: 2.4, tick: 0.4, dps: 400 }, charge: 0.05, style: 'flaskBig' },
+      attack: { kind: 'lob', name: 'Glutkolben', desc: 'Fliegt über Mauern und hinterlässt eine Feuerpfütze.', damage: 520, range: 7.6, radius: 1.35, flight: 0.85, puddle: { time: 1.6, tick: 0.4, dps: 360 }, reload: 1.9, cooldown: 0.5, charge: 0.22, style: 'flask' },
+      super: { kind: 'rain', name: 'Glutregen', desc: 'Fünf Kolben prasseln auf ein großes Gebiet.', damage: 560, count: 5, range: 8.6, radius: 1.5, scatter: 2.1, flight: 1.0, puddle: { time: 2.4, tick: 0.4, dps: 380 }, charge: 0.05, style: 'flaskBig' },
       gadget: { kind: 'knock', name: 'Stichflamme', desc: 'Stößt alle nahen Gegner weg.', uses: 3, cd: 6, radius: 3.4, knockback: 3.2, damage: 300 },
       star: { kind: 'burnLonger', name: 'Zähe Glut', desc: 'Feuerpfützen brennen 1 s länger.', time: 1 }
     },
@@ -989,7 +975,7 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
       id: 'zack', name: 'Zack', title: 'Schattenkurier', role: 'Assassine', rarity: 'epic',
       color: '#23263a', color2: '#27f5a4',
       desc: 'Liefert schneller als erlaubt. Zack flitzt durch Gegner hindurch.',
-      hp: 3700, speed: 2.9, radius: 0.4,
+      hp: 3300, speed: 2.9, radius: 0.4,
       attack: { kind: 'dash', name: 'Eilzustellung', desc: 'Sprintet vorwärts und trifft alle auf der Strecke.', damage: 1120, range: 2.9, width: 1.0, dashTime: 0.17, reload: 2.1, cooldown: 0.4, charge: 0.25, style: 'slash' },
       super: { kind: 'cloak', name: 'Unsichtbare Fracht', desc: '5 s unsichtbar und schneller. Der erste Treffer danach sitzt doppelt gut.', time: 5, speedMul: 1.25, nextDamageMul: 1.5, revealRange: 2, charge: 0, style: 'smoke' },
       gadget: { kind: 'spin', name: 'Wirbelklinge', desc: 'Trifft alle nahen Gegner und heilt Zack um denselben Wert.', uses: 3, cd: 6, radius: 2.1, damage: 600 },
@@ -1000,8 +986,8 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
       color: '#ff4fa0', color2: '#38d0c8',
       desc: 'Ihre Funkenkugeln springen von Gegner zu Gegner. Ihr Geschütz macht den Rest.',
       hp: 5100, speed: 2.55, radius: 0.42,
-      attack: { kind: 'bounce', name: 'Funkenkugel', desc: 'Springt auf bis zu zwei weitere Gegner über.', damage: 810, range: 8.6, projSpeed: 11, projRadius: 0.24, bounces: 2, bounceRange: 4.5, reload: 1.8, cooldown: 0.45, charge: 0.2, style: 'spark' },
-      super: { kind: 'turret', name: 'Schraubgeschütz', desc: 'Stellt ein Geschütz auf, das Gegner automatisch beschießt.', range: 4.5, hp: 5100, damage: 240, rate: 0.32, turretRange: 8, projSpeed: 14, projRadius: 0.14, charge: 0.02, style: 'turret' },
+      attack: { kind: 'bounce', name: 'Funkenkugel', desc: 'Springt auf bis zu zwei weitere Gegner über.', damage: 750, range: 8.6, projSpeed: 11, projRadius: 0.24, bounces: 2, bounceRange: 4.5, reload: 1.8, cooldown: 0.45, charge: 0.2, style: 'spark' },
+      super: { kind: 'turret', name: 'Schraubgeschütz', desc: 'Stellt ein Geschütz auf, das Gegner automatisch beschießt.', range: 4.5, hp: 5100, damage: 220, rate: 0.32, turretRange: 8, projSpeed: 14, projRadius: 0.14, charge: 0.02, style: 'turret' },
       gadget: { kind: 'overclock', name: 'Überspannung', desc: 'Geschütz wird voll repariert und feuert 5 s doppelt so schnell. Ohne Geschütz: 1 Munition.', uses: 3, cd: 7, time: 5 },
       star: { kind: 'turretHp', name: 'Panzerplatten', desc: 'Das Geschütz hat 50 % mehr Leben.', mul: 1.5 }
     },
@@ -1009,7 +995,7 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
       id: 'donna', name: 'Donna Donner', title: 'Wetterfee', role: 'Scharfschützin', rarity: 'mythic',
       color: '#3557ff', color2: '#fff04a',
       desc: 'Ein Blitz, ein Treffer. Je weiter weg das Ziel, desto lauter kracht es.',
-      hp: 3200, speed: 2.5, radius: 0.42,
+      hp: 4200, speed: 2.5, radius: 0.42,
       attack: { kind: 'sniper', name: 'Blitzschlag', desc: 'Schaden steigt mit der Entfernung.', damage: 940, minDamage: 470, range: 10.4, projSpeed: 19, projRadius: 0.17, reload: 2.2, cooldown: 0.6, charge: 0.34, style: 'bolt' },
       super: { kind: 'strike', name: 'Gewitterfront', desc: 'Drei Blitze schlagen nacheinander im Zielgebiet ein.', damage: 580, count: 3, interval: 0.35, delay: 0.55, range: 12, radius: 1.7, scatter: 1.1, breaksWalls: true, charge: 0.1, style: 'lightning' },
       gadget: { kind: 'speedboost', name: 'Rückenwind', desc: '2,5 s lang 45 % schneller.', uses: 3, cd: 6, mul: 1.45, time: 2.5 },
@@ -2280,13 +2266,13 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
   }
 
   /* Angriffsrichtung: manuell (aim) oder Auto-Zielen. Liefert { a, frac } */
-  function resolveAim(sim, u, aim, range) {
+  function resolveAim(sim, u, aim, range, spd) {
     if (aim && (aim.dx || aim.dy)) {
       const m = Math.hypot(aim.dx, aim.dy) || 1;
       const frac = U.clamp(aim.mag == null ? 1 : aim.mag, 0.25, 1);
       return { a: Math.atan2(aim.dy / m, aim.dx / m), frac, auto: false };
     }
-    const t = sim.autoAim(u, range);
+    const t = sim.autoAim(u, range, spd || 0);
     return { a: Math.atan2(t.dy, t.dx), frac: U.clamp(t.mag, 0.35, 1), auto: true };
   }
 
@@ -2673,7 +2659,7 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
         if (u.noAmmoT <= 0) { u.noAmmoT = 0.6; sim.emit('noAmmo', { unitId: u.id }); }
         return false;
       }
-      const r = resolveAim(sim, u, aim, d.attack.range);
+      const r = resolveAim(sim, u, aim, d.attack.range, d.attack.projSpeed || 0);
       u.aimAngle = r.a; u.facing = r.a; u.revealT = 1;
       if (u.invulnSpawn) { u.invulnT = 0; u.invulnSpawn = false; }
       u.boostMul = u.nextDamageMul; u.nextDamageMul = 1;
@@ -2688,7 +2674,7 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
 
     if (type === 'super') {
       if (u.superCharge < 1 || u.busyT > 0) return false;
-      const r = resolveAim(sim, u, aim, d.super.range || 8);
+      const r = resolveAim(sim, u, aim, d.super.range || 8, d.super.projSpeed || 0);
       u.aimAngle = r.a; u.facing = r.a; u.revealT = 1;
       if (u.invulnSpawn) { u.invulnT = 0; u.invulnSpawn = false; }
       u.boostMul = u.nextDamageMul; u.nextDamageMul = 1;
@@ -2811,7 +2797,7 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
 
   const DEFAULT_DURATION = 120;      // Sekunden, falls der Modus keine Dauer angibt
   const COUNTDOWN = 3;               // Sekunden vor dem Start
-  const AIM_LEAD = 0.12;             // leichte Vorhalte beim Auto-Zielen (Anteil der Zielgeschwindigkeit)
+  const AIM_LEAD = 0.8;              // Anteil der berechneten Flugzeit, um den vorgehalten wird (leichte Vorhalte)
 
   /* Zeichen -> Kacheltyp. Marker (Spawn/Ziele) sind begehbarer Boden. */
   const CHAR_TILE = {
@@ -3285,11 +3271,15 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
   }
 
   /* Automatisches Zielen: Richtung zum naechsten sichtbaren Gegner (mit leichter Vorhalte), sonst Blickrichtung */
-  Sim.prototype.autoAim = function (u, range) {
+  Sim.prototype.autoAim = function (u, range, spd) {
     const t = this.nearestEnemy(u, range + 1, { structures: false, lineOfSight: false });
     if (!t) return { dx: Math.cos(u.facing), dy: Math.sin(u.facing), mag: 1, target: null };
+    // Vorhalte: Flugzeit = Abstand / Geschossgeschwindigkeit, nur fuer Projektile (spd > 0) und nur auf Einheiten
     let tx = t.x, ty = t.y;
-    if (t.brawlerId) { tx += (t.vx || 0) * AIM_LEAD; ty += (t.vy || 0) * AIM_LEAD; }   // Vorhalte nur fuer Einheiten
+    if (t.brawlerId && spd > 0) {
+      const lead = Math.min(0.6, Math.hypot(t.x - u.x, t.y - u.y) / spd) * AIM_LEAD;
+      tx += (t.vx || 0) * lead; ty += (t.vy || 0) * lead;
+    }
     const dx = tx - u.x, dy = ty - u.y, d = Math.hypot(dx, dy) || 1;
     return { dx: dx / d, dy: dy / d, mag: Math.min(1, d / range), target: t };
   };
@@ -6284,6 +6274,11 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
       cubes.instanceMatrix.needsUpdate = true;
     }
 
+    /* Teamring am Boden (Tresor, Pulverfass) */
+    function groundRing(col) {
+      return new THREE.Mesh(sg('groundRing', () => new THREE.TorusGeometry(0.82, 0.05, 6, 24).rotateX(Math.PI / 2).translate(0, 0.03, 0)), KA.Gfx.toon(col, { emissive: col, emissiveIntensity: 0.6 }));
+    }
+
     function syncStructures(sim2, alpha, time, unitOf, dt) {
       let nb = 0;
       const list = sim2.structures || [];
@@ -6301,39 +6296,81 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
         }
         rec.obj.visible = !!s.alive;
         rec.obj.position.set(s.x, 0, s.y);
-        if (rec.kind === 'mine') rec.obj.scale.setScalar(1 + 0.05 * Math.sin(time * 2.6 + (s.id | 0)));
+        if (rec.kind === 'safe') updateSafe(rec, s, time, dt);
+        else if (rec.kind === 'mine') updateBarrel(rec, s, time, dt);
+        else if (rec.kind === 'turret') updateTurret(rec, s, dt);
         if (rec.turret) rec.turret.update(dt, { facing: s.facing || 0, firing: !!s.boostT });
       }
       boxes.count = nb;
       boxes.instanceMatrix.needsUpdate = true;
     }
 
+    /* Pulverfass: Lunte glimmt und funkt */
+    function updateBarrel(rec, s, time, dt) {
+      rec.spark.scale.setScalar(0.8 + 0.4 * Math.abs(Math.sin(time * 18 + (s.id | 0))));
+      if (KA.VFX.ready && Math.random() < dt * 7) KA.VFX.emit('add', { x: s.x, y: 1.1, z: s.y + 0.05, vy: 0.5, cell: 'spark', c: '#ffb020', s0: 0.2, s1: 0.02, life: 0.25, a1: 0 });
+    }
+
+    /* Tresor: wackelt bei Treffern, Risse unter 50 %, mehr Risse und Rauch unter 25 % */
+    function updateSafe(rec, s, time, dt) {
+      const frac = s.maxHp > 0 ? clamp(s.hp / s.maxHp, 0, 1) : 1;
+      if (rec.lastHp != null && s.hp < rec.lastHp - 0.5) rec.shakeT = 0.35;
+      rec.lastHp = s.hp;
+      rec.shakeT = Math.max(0, (rec.shakeT || 0) - dt);
+      rec.obj.rotation.z = rec.shakeT > 0 ? Math.sin(time * 60) * 0.09 * (rec.shakeT / 0.35) : 0;
+      rec.cracks.forEach(c => { c.visible = frac < 0.5; });
+      rec.cracks2.forEach(c => { c.visible = frac < 0.25; });
+      if (frac < 0.5 && KA.VFX.ready && Math.random() < dt * (frac < 0.25 ? 4 : 1.5)) KA.VFX.P.dust(s.x, s.y, 0.9, 1, '#5a5566', 0.5);
+    }
+
+    /* Geschuetz: Teamring, bei Ueberladung orange und mit Glut */
+    function updateTurret(rec, s, dt) {
+      const hot = (s.boostT || 0) > 0;
+      rec.ringMat.color.set(hot ? '#ff8a1f' : rec.teamCol);
+      if (hot && KA.VFX.ready && Math.random() < dt * 9) KA.VFX.emit('add', { x: s.x, y: 0.9, z: s.y, vy: 1.4, cell: 'flame', c: '#ff8a2a', s0: 0.3, s1: 0.08, life: 0.35, a1: 0 });
+    }
+
     function makeStructure(s, unitOf) {
       const obj = new THREE.Group();
       const col = colorFor(s.team);
-      const rec = { obj, kind: s.kind, turret: null };
+      const rec = { obj, kind: s.kind, turret: null, cracks: [], cracks2: [], spark: null, teamCol: col, lastHp: null, shakeT: 0, ringMat: null };
       if (s.kind === 'turret') {
         const u = unitOf ? unitOf(s.ownerId) : null;
         const skin = u ? u.skinId : 'default';
         rec.turret = (KA.Characters && KA.Characters.createTurret) ? KA.Characters.createTurret(skin) : fallbackTurret(col);
         obj.add(rec.turret.object3D);
+        rec.ringMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthWrite: false });
+        obj.add(new THREE.Mesh(sg('turretRing', () => new THREE.RingGeometry(0.62, 0.78, 24).rotateX(-Math.PI / 2).translate(0, 0.04, 0)), rec.ringMat));
       } else if (s.kind === 'safe') {
-        const body = new THREE.Mesh(sg('safeBody', () => roundedBox(1.0, 0.7, 0.82, 0.12, 2).translate(0, 0.35, 0)), KA.Gfx.toon(col));
-        const trim = new THREE.Mesh(sg('safeTrim', () => roundedBox(1.06, 0.1, 0.88, 0.04, 1).translate(0, 0.75, 0)), KA.Gfx.toon('#ffd23a', { emissive: '#8a5a00', emissiveIntensity: 0.4 }));
-        const lock = new THREE.Mesh(sg('safeLock', () => new THREE.SphereGeometry(0.12, 8, 6).translate(0, 0.62, 0.44)), KA.Gfx.toon('#ffe27a', { emissive: '#ffb020', emissiveIntensity: 0.6 }));
-        obj.add(body, trim, lock);
+        /* Tresor 2x2 Kacheln: Teamfarbe, goldene Tuer mit Drehrad, Risse */
+        const body = new THREE.Mesh(sg('safeBody2', () => roundedBox(1.84, 1.1, 1.84, 0.12, 2).translate(0, 0.55, 0)), KA.Gfx.toon(col));
+        const rim = new THREE.Mesh(sg('safeRim2', () => roundedBox(1.92, 0.1, 1.92, 0.04, 1).translate(0, 1.08, 0)), KA.Gfx.toon('#f2c14e', { emissive: '#7a4a00', emissiveIntensity: 0.35 }));
+        const lid = new THREE.Mesh(sg('safeLid', () => roundedBox(1.5, 0.12, 1.5, 0.05, 1).translate(0, 1.16, 0)), KA.Gfx.toon(col));
+        const door = new THREE.Mesh(sg('safeDoor', () => roundedBox(1.1, 0.78, 0.08, 0.04, 1).translate(0, 0.5, 0.94)), KA.Gfx.toon('#e0a83a', { emissive: '#6a3c00', emissiveIntensity: 0.3 }));
+        const wheel = new THREE.Mesh(sg('safeWheel', () => new THREE.TorusGeometry(0.24, 0.05, 6, 14).translate(0, 0.5, 1.0)), KA.Gfx.toon('#ffe27a', { emissive: '#b07a10', emissiveIntensity: 0.6 }));
+        const hub = new THREE.Mesh(sg('safeHub', () => new THREE.CylinderGeometry(0.08, 0.08, 0.1, 8).rotateX(Math.PI / 2).translate(0, 0.5, 1.0)), KA.Gfx.toon('#ffe27a'));
+        obj.add(body, rim, lid, door, wheel, hub);
+        for (let k = 0; k < 3; k++) {
+          const sp = new THREE.Mesh(sg('safeSpoke', () => new THREE.BoxGeometry(0.05, 0.44, 0.04).translate(0, 0.22, 0)), KA.Gfx.toon('#ffe27a'));
+          sp.position.set(0, 0.5, 1.0); sp.rotation.z = k * Math.PI / 3;
+          obj.add(sp);
+        }
+        const crackM = KA.Gfx.toon('#2a1d12');
+        const cg = sg('crackG', () => new THREE.BoxGeometry(0.05, 0.5, 0.03));
+        [[-0.5, 0.5, 0.97, 0.4], [0.3, 0.4, 0.97, -0.3]].forEach(c => { const m = new THREE.Mesh(cg, crackM); m.position.set(c[0], c[1], c[2]); m.rotation.z = c[3]; m.visible = false; obj.add(m); rec.cracks.push(m); });
+        [[0.1, 0.8, 0.97, 0.9], [-0.35, 0.2, 0.97, -0.6], [0.7, 0.9, 0.97, 0.2]].forEach(c => { const m = new THREE.Mesh(cg, crackM); m.position.set(c[0], c[1], c[2]); m.rotation.z = c[3]; m.visible = false; obj.add(m); rec.cracks2.push(m); });
+        obj.add(groundRing(col));
       } else if (s.kind === 'mine') {
-        /* Kristallmine einer Teamseite: Basis in Teamfarbe, violette Kristalle, groesser und imposanter */
-        const base = new THREE.Mesh(sg('mineBase2', () => new THREE.DodecahedronGeometry(0.6, 0).scale(1.3, 0.6, 1.3).translate(0, 0.25, 0)), KA.Gfx.toon(col));
-        obj.add(base);
-        const cm = KA.Gfx.toon('#c04bff', { emissive: '#8a1fd0', emissiveIntensity: 0.8 });
-        [[0, 0, 1.0, 1.15], [0.42, -0.24, 0.8, 0.95], [-0.4, 0.22, 0.74, 0.9], [0.14, 0.42, 0.62, 0.72], [-0.12, -0.42, 0.6, 0.7]].forEach(c => {
-          const cr = new THREE.Mesh(geoCrystal(), cm);
-          cr.position.set(c[0], 0.5 + c[2] * 0.25, c[1]);
-          cr.scale.setScalar(c[3]);
-          cr.rotation.y = c[0] * 3;
-          obj.add(cr);
-        });
+        /* Pulverfass (Kapt'n Kralles Gadget): Holzfass, Eisenringe, Totenkopf, brennende Lunte, Teamring */
+        const wood = KA.Gfx.toon('#9a5a2a'), iron = KA.Gfx.toon('#3a3f4a'), bone = KA.Gfx.toon('#f4f1e8');
+        const barrel = new THREE.Mesh(sg('barrelBody', () => new THREE.CylinderGeometry(0.4, 0.44, 0.72, 12).translate(0, 0.36, 0)), wood);
+        const ring1 = new THREE.Mesh(sg('barrelRing', () => new THREE.TorusGeometry(0.42, 0.04, 6, 14).rotateX(Math.PI / 2).translate(0, 0.16, 0)), iron);
+        const ring2 = new THREE.Mesh(sg('barrelRing2', () => new THREE.TorusGeometry(0.43, 0.04, 6, 14).rotateX(Math.PI / 2).translate(0, 0.56, 0)), iron);
+        const skull = new THREE.Mesh(sg('barrelSkull', () => new THREE.SphereGeometry(0.13, 8, 6).scale(1, 0.9, 0.7).translate(0, 0.42, 0.42)), bone);
+        const fuse = new THREE.Mesh(sg('fuse', () => new THREE.CylinderGeometry(0.025, 0.025, 0.3, 4).translate(0, 0.9, 0.05)), iron);
+        rec.spark = new THREE.Mesh(sg('barrelSpark', () => new THREE.SphereGeometry(0.07, 6, 5)), KA.Gfx.toon('#ffb020', { emissive: '#ff7a10', emissiveIntensity: 1.2 }));
+        rec.spark.position.set(0, 1.08, 0.05);
+        obj.add(barrel, ring1, ring2, skull, fuse, rec.spark, groundRing(col));
       } else {
         const cube = new THREE.Mesh(geoCrate(), KA.Gfx.toon(col));
         cube.position.y = 0.3;
@@ -6361,7 +6398,7 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
       ownTex.forEach(t => t.dispose());
       ownMat.forEach(m => m.dispose());
       ownGeo.forEach(g => g.dispose());
-      W.structures.forEach(rec => { if (rec.turret) rec.turret.dispose(); });
+      W.structures.forEach(rec => { if (rec.turret) rec.turret.dispose(); if (rec.ringMat) rec.ringMat.dispose(); });
       W.structures.clear();
       group.clear();
       tileRef.clear(); bushIndex.clear(); W.breakers.length = 0; bushRecs.length = 0; W.glows.length = 0;
@@ -7243,8 +7280,8 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
     const edgeGeo = new THREE.BufferGeometry();
     const edgePos = new Float32Array(3 * 3 * 520);
     edgeGeo.setAttribute('position', new THREE.BufferAttribute(edgePos, 3));
-    const fillMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide });
-    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
+    const fillMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.44, depthWrite: false, side: THREE.DoubleSide });
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide });
     const fill = new THREE.Mesh(fillGeo, fillMat), edge = new THREE.Mesh(edgeGeo, edgeMat);
     fill.frustumCulled = false; edge.frustumCulled = false;
     fill.renderOrder = 8; edge.renderOrder = 9;
@@ -13087,7 +13124,7 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
   let hudEl = null, cv = null, ctx = null, modalRoot = null, dpr = 1;
   let els = {};
   let sim = null, localId = null, local = null, mode = null, active = false;
-  let queue = [], bannerT = 0;
+  let ban = null, banOp = -1, banSc = -1;   // genau ein Banner gleichzeitig, Lebensdauer in update()
   let feed = [], toastT = 0, resultShown = false;
   let bundles = [];
   let chips = [];
@@ -13204,7 +13241,7 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
     sim = s; localId = lid; local = sim.unitById(lid);
     mode = modeObj() || (match && KA.Modes[match.mode]) || KA.Modes.gemgrab;
     active = true;
-    queue = []; bannerT = 0; feed = []; toastT = 0; bundles = []; resultShown = false;
+    ban = null; banOp = -1; banSc = -1; feed = []; toastT = 0; bundles = []; resultShown = false;
     hpShown.clear(); cache.clear(); scoreT = 0;
     if (modalRoot && !document.body.contains(modalRoot)) {
       const host = document.getElementById('modal');
@@ -13214,7 +13251,7 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
     els.pmodal.classList.remove('on');
     pauseOpen = false;
     setText(els.mode, mode.name);
-    els.banner.classList.remove('show', 'quick');
+    hideBanner();
     els.feed.innerHTML = '';
     buildTeams();
     els.progress.classList.remove('on');
@@ -13228,7 +13265,7 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
     if (els.pmodal) els.pmodal.classList.remove('on');
     if (els.pauseBtn) els.pauseBtn.classList.add('off');
     if (ctx) ctx.clearRect(0, 0, KA.viewport.w || 1, KA.viewport.h || 1);
-    if (els.banner) els.banner.classList.remove('show', 'quick');
+    hideBanner();
     if (els.feed) els.feed.innerHTML = '';
     if (els['team-own']) els['team-own'].innerHTML = '';
     if (els['team-foe']) els['team-foe'].innerHTML = '';
@@ -13348,19 +13385,37 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
   }
 
   /* ---------- Banner, Toast, Killfeed ---------- */
+  /* Ein Banner zur Zeit: ein neuer ersetzt den alten sofort (Countdown, Tor, Ergebnis) */
   function banner(text, sub, cls, quick) {
-    queue.push({ text, sub, cls, quick });
-    if (bannerT <= 0) nextBanner();
+    ban = { t: 0, total: quick ? 0.9 : 2.0 };
+    setText(els.btext, text);
+    setText(els.bsub, sub || '');
+    const want = 'hud-banner ' + (cls || '');
+    if (els.banner.className !== want) els.banner.className = want;
+    banOp = -1; banSc = -1;
+    tickBanner(0);
   }
-  function nextBanner() {
-    const b = queue.shift();
-    if (!b) { bannerT = 0; return; }
-    setText(els.btext, b.text);
-    setText(els.bsub, b.sub || '');
-    els.banner.className = 'hud-banner ' + (b.cls || '');
-    void els.banner.offsetWidth;
-    els.banner.classList.add(b.quick ? 'quick' : 'show');
-    bannerT = b.quick ? 0.95 : 2.0;
+  function hideBanner() {
+    ban = null;
+    banOp = -1; banSc = -1;
+    if (els.banner) { els.banner.style.opacity = '0'; }
+  }
+  /* Lebensdauer und Animation rein per Schrittzeit: Aufpoppen (2,2 -> 1), Halten, Ausblenden */
+  function tickBanner(dt) {
+    if (!ban) return;
+    ban.t += dt;
+    let op, sc;
+    if (ban.t >= ban.total) { hideBanner(); return; }
+    const inT = Math.min(1, ban.t / 0.2);
+    sc = 1 + 1.2 * (1 - inT) * (1 - inT);
+    op = Math.min(1, ban.t / 0.1);
+    const outT = ban.t / ban.total;
+    if (outT > 0.8) op *= Math.max(0, 1 - (outT - 0.8) / 0.2);
+    if (op !== banOp || sc !== banSc) {
+      banOp = op; banSc = sc;
+      els.banner.style.opacity = op.toFixed(3);
+      els.banner.style.transform = 'translate(-50%,-50%) scale(' + sc.toFixed(3) + ')';
+    }
   }
   function toast(text) {
     setText(els.toast, text);
@@ -13600,7 +13655,7 @@ button{font-family:inherit;color:inherit;border:0;background:none;padding:0;marg
     if (!active || !sim) return;
     now += dt;
     if (dt > 0) {
-      if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) nextBanner(); }
+      tickBanner(dt);
       if (toastT > 0) { toastT -= dt; if (toastT <= 0) els.toast.classList.remove('on'); }
       for (let i = feed.length - 1; i >= 0; i--) {
         feed[i].t -= dt;

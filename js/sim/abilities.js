@@ -25,13 +25,13 @@
   }
 
   /* Angriffsrichtung: manuell (aim) oder Auto-Zielen. Liefert { a, frac } */
-  function resolveAim(sim, u, aim, range) {
+  function resolveAim(sim, u, aim, range, spd) {
     if (aim && (aim.dx || aim.dy)) {
       const m = Math.hypot(aim.dx, aim.dy) || 1;
       const frac = U.clamp(aim.mag == null ? 1 : aim.mag, 0.25, 1);
       return { a: Math.atan2(aim.dy / m, aim.dx / m), frac, auto: false };
     }
-    const t = sim.autoAim(u, range);
+    const t = sim.autoAim(u, range, spd || 0);
     return { a: Math.atan2(t.dy, t.dx), frac: U.clamp(t.mag, 0.35, 1), auto: true };
   }
 
@@ -418,7 +418,7 @@
         if (u.noAmmoT <= 0) { u.noAmmoT = 0.6; sim.emit('noAmmo', { unitId: u.id }); }
         return false;
       }
-      const r = resolveAim(sim, u, aim, d.attack.range);
+      const r = resolveAim(sim, u, aim, d.attack.range, d.attack.projSpeed || 0);
       u.aimAngle = r.a; u.facing = r.a; u.revealT = 1;
       if (u.invulnSpawn) { u.invulnT = 0; u.invulnSpawn = false; }
       u.boostMul = u.nextDamageMul; u.nextDamageMul = 1;
@@ -433,7 +433,7 @@
 
     if (type === 'super') {
       if (u.superCharge < 1 || u.busyT > 0) return false;
-      const r = resolveAim(sim, u, aim, d.super.range || 8);
+      const r = resolveAim(sim, u, aim, d.super.range || 8, d.super.projSpeed || 0);
       u.aimAngle = r.a; u.facing = r.a; u.revealT = 1;
       if (u.invulnSpawn) { u.invulnT = 0; u.invulnSpawn = false; }
       u.boostMul = u.nextDamageMul; u.nextDamageMul = 1;

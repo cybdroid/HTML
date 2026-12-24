@@ -75,9 +75,7 @@
 
 /* ---------- Banner (gross, animiert) und Toast ---------- */
 .hud-banner{position:absolute;left:50%;top:calc(var(--sh) * 0.3);transform:translate(-50%,-50%);z-index:6;
-  text-align:center;opacity:0;white-space:nowrap;}
-.hud-banner.show{animation:hudPop 2s ease-out forwards;}
-.hud-banner.quick{animation:hudPopQ .9s ease-out forwards;}
+  text-align:center;opacity:0;white-space:nowrap;pointer-events:none;}
 .hud-btext{font-family:var(--font-display);font-size:calc(var(--u)*11);line-height:.95;color:#ffd23a;
   -webkit-text-stroke:calc(var(--u)*1.2) #1b0c3f;paint-order:stroke fill;text-shadow:0 calc(var(--u)*1.4) 0 #1b0c3f;transform:rotate(-3deg);}
 .hud-bsub{font-family:var(--font-text);font-weight:900;font-size:calc(var(--u)*3);color:#fff;
@@ -85,20 +83,6 @@
 .hud-banner.blue .hud-btext{color:#7fc8ff;}
 .hud-banner.red .hud-btext{color:#ff7a7a;}
 .hud-banner.green .hud-btext{color:#7dff9e;}
-@keyframes hudPop{
-  0%{opacity:0;transform:translate(-50%,-50%) scale(2.4);}
-  12%{opacity:1;transform:translate(-50%,-50%) scale(.92);}
-  20%{transform:translate(-50%,-50%) scale(1.05);}
-  28%{transform:translate(-50%,-50%) scale(1);}
-  80%{opacity:1;transform:translate(-50%,-50%) scale(1);}
-  100%{opacity:0;transform:translate(-50%,-50%) scale(1.15);}
-}
-@keyframes hudPopQ{
-  0%{opacity:0;transform:translate(-50%,-50%) scale(1.8);}
-  18%{opacity:1;transform:translate(-50%,-50%) scale(1);}
-  70%{opacity:1;}
-  100%{opacity:0;}
-}
 .hud-toast{position:absolute;left:50%;top:calc(var(--safe-t) + var(--u)*26);transform:translateX(-50%);
   font-family:var(--font-text);font-weight:900;font-size:calc(var(--u)*2.6);color:#fff;white-space:nowrap;
   -webkit-text-stroke:calc(var(--u)*.5) #0b0624;paint-order:stroke fill;transition:opacity .4s;opacity:0;}

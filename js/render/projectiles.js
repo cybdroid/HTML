@@ -96,8 +96,8 @@
     const edgeGeo = new THREE.BufferGeometry();
     const edgePos = new Float32Array(3 * 3 * 520);
     edgeGeo.setAttribute('position', new THREE.BufferAttribute(edgePos, 3));
-    const fillMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide });
-    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
+    const fillMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.44, depthWrite: false, side: THREE.DoubleSide });
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide });
     const fill = new THREE.Mesh(fillGeo, fillMat), edge = new THREE.Mesh(edgeGeo, edgeMat);
     fill.frustumCulled = false; edge.frustumCulled = false;
     fill.renderOrder = 8; edge.renderOrder = 9;

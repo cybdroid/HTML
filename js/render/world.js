@@ -716,6 +716,11 @@
       cubes.instanceMatrix.needsUpdate = true;
     }
 
+    /* Teamring am Boden (Tresor, Pulverfass) */
+    function groundRing(col) {
+      return new THREE.Mesh(sg('groundRing', () => new THREE.TorusGeometry(0.82, 0.05, 6, 24).rotateX(Math.PI / 2).translate(0, 0.03, 0)), KA.Gfx.toon(col, { emissive: col, emissiveIntensity: 0.6 }));
+    }
+
     function syncStructures(sim2, alpha, time, unitOf, dt) {
       let nb = 0;
       const list = sim2.structures || [];
@@ -733,39 +738,81 @@
         }
         rec.obj.visible = !!s.alive;
         rec.obj.position.set(s.x, 0, s.y);
-        if (rec.kind === 'mine') rec.obj.scale.setScalar(1 + 0.05 * Math.sin(time * 2.6 + (s.id | 0)));
+        if (rec.kind === 'safe') updateSafe(rec, s, time, dt);
+        else if (rec.kind === 'mine') updateBarrel(rec, s, time, dt);
+        else if (rec.kind === 'turret') updateTurret(rec, s, dt);
         if (rec.turret) rec.turret.update(dt, { facing: s.facing || 0, firing: !!s.boostT });
       }
       boxes.count = nb;
       boxes.instanceMatrix.needsUpdate = true;
     }
 
+    /* Pulverfass: Lunte glimmt und funkt */
+    function updateBarrel(rec, s, time, dt) {
+      rec.spark.scale.setScalar(0.8 + 0.4 * Math.abs(Math.sin(time * 18 + (s.id | 0))));
+      if (KA.VFX.ready && Math.random() < dt * 7) KA.VFX.emit('add', { x: s.x, y: 1.1, z: s.y + 0.05, vy: 0.5, cell: 'spark', c: '#ffb020', s0: 0.2, s1: 0.02, life: 0.25, a1: 0 });
+    }
+
+    /* Tresor: wackelt bei Treffern, Risse unter 50 %, mehr Risse und Rauch unter 25 % */
+    function updateSafe(rec, s, time, dt) {
+      const frac = s.maxHp > 0 ? clamp(s.hp / s.maxHp, 0, 1) : 1;
+      if (rec.lastHp != null && s.hp < rec.lastHp - 0.5) rec.shakeT = 0.35;
+      rec.lastHp = s.hp;
+      rec.shakeT = Math.max(0, (rec.shakeT || 0) - dt);
+      rec.obj.rotation.z = rec.shakeT > 0 ? Math.sin(time * 60) * 0.09 * (rec.shakeT / 0.35) : 0;
+      rec.cracks.forEach(c => { c.visible = frac < 0.5; });
+      rec.cracks2.forEach(c => { c.visible = frac < 0.25; });
+      if (frac < 0.5 && KA.VFX.ready && Math.random() < dt * (frac < 0.25 ? 4 : 1.5)) KA.VFX.P.dust(s.x, s.y, 0.9, 1, '#5a5566', 0.5);
+    }
+
+    /* Geschuetz: Teamring, bei Ueberladung orange und mit Glut */
+    function updateTurret(rec, s, dt) {
+      const hot = (s.boostT || 0) > 0;
+      rec.ringMat.color.set(hot ? '#ff8a1f' : rec.teamCol);
+      if (hot && KA.VFX.ready && Math.random() < dt * 9) KA.VFX.emit('add', { x: s.x, y: 0.9, z: s.y, vy: 1.4, cell: 'flame', c: '#ff8a2a', s0: 0.3, s1: 0.08, life: 0.35, a1: 0 });
+    }
+
     function makeStructure(s, unitOf) {
       const obj = new THREE.Group();
       const col = colorFor(s.team);
-      const rec = { obj, kind: s.kind, turret: null };
+      const rec = { obj, kind: s.kind, turret: null, cracks: [], cracks2: [], spark: null, teamCol: col, lastHp: null, shakeT: 0, ringMat: null };
       if (s.kind === 'turret') {
         const u = unitOf ? unitOf(s.ownerId) : null;
         const skin = u ? u.skinId : 'default';
         rec.turret = (KA.Characters && KA.Characters.createTurret) ? KA.Characters.createTurret(skin) : fallbackTurret(col);
         obj.add(rec.turret.object3D);
+        rec.ringMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthWrite: false });
+        obj.add(new THREE.Mesh(sg('turretRing', () => new THREE.RingGeometry(0.62, 0.78, 24).rotateX(-Math.PI / 2).translate(0, 0.04, 0)), rec.ringMat));
       } else if (s.kind === 'safe') {
-        const body = new THREE.Mesh(sg('safeBody', () => roundedBox(1.0, 0.7, 0.82, 0.12, 2).translate(0, 0.35, 0)), KA.Gfx.toon(col));
-        const trim = new THREE.Mesh(sg('safeTrim', () => roundedBox(1.06, 0.1, 0.88, 0.04, 1).translate(0, 0.75, 0)), KA.Gfx.toon('#ffd23a', { emissive: '#8a5a00', emissiveIntensity: 0.4 }));
-        const lock = new THREE.Mesh(sg('safeLock', () => new THREE.SphereGeometry(0.12, 8, 6).translate(0, 0.62, 0.44)), KA.Gfx.toon('#ffe27a', { emissive: '#ffb020', emissiveIntensity: 0.6 }));
-        obj.add(body, trim, lock);
+        /* Tresor 2x2 Kacheln: Teamfarbe, goldene Tuer mit Drehrad, Risse */
+        const body = new THREE.Mesh(sg('safeBody2', () => roundedBox(1.84, 1.1, 1.84, 0.12, 2).translate(0, 0.55, 0)), KA.Gfx.toon(col));
+        const rim = new THREE.Mesh(sg('safeRim2', () => roundedBox(1.92, 0.1, 1.92, 0.04, 1).translate(0, 1.08, 0)), KA.Gfx.toon('#f2c14e', { emissive: '#7a4a00', emissiveIntensity: 0.35 }));
+        const lid = new THREE.Mesh(sg('safeLid', () => roundedBox(1.5, 0.12, 1.5, 0.05, 1).translate(0, 1.16, 0)), KA.Gfx.toon(col));
+        const door = new THREE.Mesh(sg('safeDoor', () => roundedBox(1.1, 0.78, 0.08, 0.04, 1).translate(0, 0.5, 0.94)), KA.Gfx.toon('#e0a83a', { emissive: '#6a3c00', emissiveIntensity: 0.3 }));
+        const wheel = new THREE.Mesh(sg('safeWheel', () => new THREE.TorusGeometry(0.24, 0.05, 6, 14).translate(0, 0.5, 1.0)), KA.Gfx.toon('#ffe27a', { emissive: '#b07a10', emissiveIntensity: 0.6 }));
+        const hub = new THREE.Mesh(sg('safeHub', () => new THREE.CylinderGeometry(0.08, 0.08, 0.1, 8).rotateX(Math.PI / 2).translate(0, 0.5, 1.0)), KA.Gfx.toon('#ffe27a'));
+        obj.add(body, rim, lid, door, wheel, hub);
+        for (let k = 0; k < 3; k++) {
+          const sp = new THREE.Mesh(sg('safeSpoke', () => new THREE.BoxGeometry(0.05, 0.44, 0.04).translate(0, 0.22, 0)), KA.Gfx.toon('#ffe27a'));
+          sp.position.set(0, 0.5, 1.0); sp.rotation.z = k * Math.PI / 3;
+          obj.add(sp);
+        }
+        const crackM = KA.Gfx.toon('#2a1d12');
+        const cg = sg('crackG', () => new THREE.BoxGeometry(0.05, 0.5, 0.03));
+        [[-0.5, 0.5, 0.97, 0.4], [0.3, 0.4, 0.97, -0.3]].forEach(c => { const m = new THREE.Mesh(cg, crackM); m.position.set(c[0], c[1], c[2]); m.rotation.z = c[3]; m.visible = false; obj.add(m); rec.cracks.push(m); });
+        [[0.1, 0.8, 0.97, 0.9], [-0.35, 0.2, 0.97, -0.6], [0.7, 0.9, 0.97, 0.2]].forEach(c => { const m = new THREE.Mesh(cg, crackM); m.position.set(c[0], c[1], c[2]); m.rotation.z = c[3]; m.visible = false; obj.add(m); rec.cracks2.push(m); });
+        obj.add(groundRing(col));
       } else if (s.kind === 'mine') {
-        /* Kristallmine einer Teamseite: Basis in Teamfarbe, violette Kristalle, groesser und imposanter */
-        const base = new THREE.Mesh(sg('mineBase2', () => new THREE.DodecahedronGeometry(0.6, 0).scale(1.3, 0.6, 1.3).translate(0, 0.25, 0)), KA.Gfx.toon(col));
-        obj.add(base);
-        const cm = KA.Gfx.toon('#c04bff', { emissive: '#8a1fd0', emissiveIntensity: 0.8 });
-        [[0, 0, 1.0, 1.15], [0.42, -0.24, 0.8, 0.95], [-0.4, 0.22, 0.74, 0.9], [0.14, 0.42, 0.62, 0.72], [-0.12, -0.42, 0.6, 0.7]].forEach(c => {
-          const cr = new THREE.Mesh(geoCrystal(), cm);
-          cr.position.set(c[0], 0.5 + c[2] * 0.25, c[1]);
-          cr.scale.setScalar(c[3]);
-          cr.rotation.y = c[0] * 3;
-          obj.add(cr);
-        });
+        /* Pulverfass (Kapt'n Kralles Gadget): Holzfass, Eisenringe, Totenkopf, brennende Lunte, Teamring */
+        const wood = KA.Gfx.toon('#9a5a2a'), iron = KA.Gfx.toon('#3a3f4a'), bone = KA.Gfx.toon('#f4f1e8');
+        const barrel = new THREE.Mesh(sg('barrelBody', () => new THREE.CylinderGeometry(0.4, 0.44, 0.72, 12).translate(0, 0.36, 0)), wood);
+        const ring1 = new THREE.Mesh(sg('barrelRing', () => new THREE.TorusGeometry(0.42, 0.04, 6, 14).rotateX(Math.PI / 2).translate(0, 0.16, 0)), iron);
+        const ring2 = new THREE.Mesh(sg('barrelRing2', () => new THREE.TorusGeometry(0.43, 0.04, 6, 14).rotateX(Math.PI / 2).translate(0, 0.56, 0)), iron);
+        const skull = new THREE.Mesh(sg('barrelSkull', () => new THREE.SphereGeometry(0.13, 8, 6).scale(1, 0.9, 0.7).translate(0, 0.42, 0.42)), bone);
+        const fuse = new THREE.Mesh(sg('fuse', () => new THREE.CylinderGeometry(0.025, 0.025, 0.3, 4).translate(0, 0.9, 0.05)), iron);
+        rec.spark = new THREE.Mesh(sg('barrelSpark', () => new THREE.SphereGeometry(0.07, 6, 5)), KA.Gfx.toon('#ffb020', { emissive: '#ff7a10', emissiveIntensity: 1.2 }));
+        rec.spark.position.set(0, 1.08, 0.05);
+        obj.add(barrel, ring1, ring2, skull, fuse, rec.spark, groundRing(col));
       } else {
         const cube = new THREE.Mesh(geoCrate(), KA.Gfx.toon(col));
         cube.position.y = 0.3;
@@ -793,7 +840,7 @@
       ownTex.forEach(t => t.dispose());
       ownMat.forEach(m => m.dispose());
       ownGeo.forEach(g => g.dispose());
-      W.structures.forEach(rec => { if (rec.turret) rec.turret.dispose(); });
+      W.structures.forEach(rec => { if (rec.turret) rec.turret.dispose(); if (rec.ringMat) rec.ringMat.dispose(); });
       W.structures.clear();
       group.clear();
       tileRef.clear(); bushIndex.clear(); W.breakers.length = 0; bushRecs.length = 0; W.glows.length = 0;

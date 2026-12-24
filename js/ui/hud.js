@@ -12,7 +12,7 @@
   let hudEl = null, cv = null, ctx = null, modalRoot = null, dpr = 1;
   let els = {};
   let sim = null, localId = null, local = null, mode = null, active = false;
-  let queue = [], bannerT = 0;
+  let ban = null, banOp = -1, banSc = -1;   // genau ein Banner gleichzeitig, Lebensdauer in update()
   let feed = [], toastT = 0, resultShown = false;
   let bundles = [];
   let chips = [];
@@ -129,7 +129,7 @@
     sim = s; localId = lid; local = sim.unitById(lid);
     mode = modeObj() || (match && KA.Modes[match.mode]) || KA.Modes.gemgrab;
     active = true;
-    queue = []; bannerT = 0; feed = []; toastT = 0; bundles = []; resultShown = false;
+    ban = null; banOp = -1; banSc = -1; feed = []; toastT = 0; bundles = []; resultShown = false;
     hpShown.clear(); cache.clear(); scoreT = 0;
     if (modalRoot && !document.body.contains(modalRoot)) {
       const host = document.getElementById('modal');
@@ -139,7 +139,7 @@
     els.pmodal.classList.remove('on');
     pauseOpen = false;
     setText(els.mode, mode.name);
-    els.banner.classList.remove('show', 'quick');
+    hideBanner();
     els.feed.innerHTML = '';
     buildTeams();
     els.progress.classList.remove('on');
@@ -153,7 +153,7 @@
     if (els.pmodal) els.pmodal.classList.remove('on');
     if (els.pauseBtn) els.pauseBtn.classList.add('off');
     if (ctx) ctx.clearRect(0, 0, KA.viewport.w || 1, KA.viewport.h || 1);
-    if (els.banner) els.banner.classList.remove('show', 'quick');
+    hideBanner();
     if (els.feed) els.feed.innerHTML = '';
     if (els['team-own']) els['team-own'].innerHTML = '';
     if (els['team-foe']) els['team-foe'].innerHTML = '';
@@ -273,19 +273,37 @@
   }
 
   /* ---------- Banner, Toast, Killfeed ---------- */
+  /* Ein Banner zur Zeit: ein neuer ersetzt den alten sofort (Countdown, Tor, Ergebnis) */
   function banner(text, sub, cls, quick) {
-    queue.push({ text, sub, cls, quick });
-    if (bannerT <= 0) nextBanner();
+    ban = { t: 0, total: quick ? 0.9 : 2.0 };
+    setText(els.btext, text);
+    setText(els.bsub, sub || '');
+    const want = 'hud-banner ' + (cls || '');
+    if (els.banner.className !== want) els.banner.className = want;
+    banOp = -1; banSc = -1;
+    tickBanner(0);
   }
-  function nextBanner() {
-    const b = queue.shift();
-    if (!b) { bannerT = 0; return; }
-    setText(els.btext, b.text);
-    setText(els.bsub, b.sub || '');
-    els.banner.className = 'hud-banner ' + (b.cls || '');
-    void els.banner.offsetWidth;
-    els.banner.classList.add(b.quick ? 'quick' : 'show');
-    bannerT = b.quick ? 0.95 : 2.0;
+  function hideBanner() {
+    ban = null;
+    banOp = -1; banSc = -1;
+    if (els.banner) { els.banner.style.opacity = '0'; }
+  }
+  /* Lebensdauer und Animation rein per Schrittzeit: Aufpoppen (2,2 -> 1), Halten, Ausblenden */
+  function tickBanner(dt) {
+    if (!ban) return;
+    ban.t += dt;
+    let op, sc;
+    if (ban.t >= ban.total) { hideBanner(); return; }
+    const inT = Math.min(1, ban.t / 0.2);
+    sc = 1 + 1.2 * (1 - inT) * (1 - inT);
+    op = Math.min(1, ban.t / 0.1);
+    const outT = ban.t / ban.total;
+    if (outT > 0.8) op *= Math.max(0, 1 - (outT - 0.8) / 0.2);
+    if (op !== banOp || sc !== banSc) {
+      banOp = op; banSc = sc;
+      els.banner.style.opacity = op.toFixed(3);
+      els.banner.style.transform = 'translate(-50%,-50%) scale(' + sc.toFixed(3) + ')';
+    }
   }
   function toast(text) {
     setText(els.toast, text);
@@ -525,7 +543,7 @@
     if (!active || !sim) return;
     now += dt;
     if (dt > 0) {
-      if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) nextBanner(); }
+      tickBanner(dt);
       if (toastT > 0) { toastT -= dt; if (toastT <= 0) els.toast.classList.remove('on'); }
       for (let i = feed.length - 1; i >= 0; i--) {
         feed[i].t -= dt;
