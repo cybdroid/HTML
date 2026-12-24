@@ -32,7 +32,9 @@
       return { a: Math.atan2(aim.dy / m, aim.dx / m), frac, auto: false };
     }
     const t = sim.autoAim(u, range, spd || 0);
-    return { a: Math.atan2(t.dy, t.dx), frac: U.clamp(t.mag, 0.35, 1), auto: true };
+    // Projektile fliegen auf Auto-Zielen die volle Reichweite (sonst bleiben sie vor einem zurueckweichenden Ziel stehen)
+    const frac = spd > 0 ? 1 : U.clamp(t.mag, 0.35, 1);
+    return { a: Math.atan2(t.dy, t.dx), frac, auto: true };
   }
 
   /* Kegel vor der Einheit (Nahkampf): Treffer innerhalb Laenge und Breite */
@@ -165,7 +167,7 @@
       let dmg = at.damage * dmgMul(u);
       if (starOn(u) && u.def.star.kind === 'bushDamage' && u.inBush) dmg += u.def.star.damage * dmgMul(u);
       C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'attack', style: at.style, x: u.x, y: u.y, angle: r.a,
-        speed: at.projSpeed, r: at.projRadius, range: at.range * r.frac, dmg, dmgMin: at.minDamage, chg: at.charge });
+        speed: at.projSpeed, r: at.projRadius, range: at.range * r.frac, dmg, dmgMin: at.minDamage * dmgMul(u), chg: at.charge });
       shotEvent(sim, u, at.style, u.x, u.y, r.a);
       return true;
     },

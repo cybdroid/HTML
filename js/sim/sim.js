@@ -255,7 +255,7 @@
     rankShowdown(forfeiter) {
       const alive = this.units.filter(v => v.alive && v !== forfeiter)
         .sort((a, b) => (b.hp / b.maxHp) - (a.hp / a.maxHp) || a.id - b.id);
-      const dead = this.units.filter(v => !v.alive && v !== forfeiter).sort((a, b) => b.deathOrder - a.deathOrder);
+      const dead = this.units.filter(v => !v.alive).sort((a, b) => b.deathOrder - a.deathOrder);   // auch ein bereits toter Aufgeber wird eingeordnet
       const order = forfeiter && forfeiter.alive ? alive.concat([forfeiter], dead) : alive.concat(dead);
       const placements = {};
       order.forEach((u, i) => { placements[u.id] = i + 1; });
