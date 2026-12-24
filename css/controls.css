@@ -1,0 +1,50 @@
+/* Krawall Arena - Touch-Bedienung (Besitzer: H1 Engine). Cartoon-Stil: dicke dunkle Konturen, bunte Flaechen.
+ * Positionen setzt js/input/input.js (Buehnen-Pixel); hier nur Optik und Trefferflaechen. */
+
+/* Nur die Touch-Flaeche unterhalb der HUD-Leiste nimmt Eingaben an; die HUD-Knoepfe oben bleiben bedienbar. */
+#controls>*{pointer-events:none;}
+#controls>.ka-plane{position:absolute;left:0;right:0;bottom:0;top:calc(var(--u)*20 + var(--safe-t));pointer-events:auto;touch-action:none;}
+#controls .ka-rest{pointer-events:auto;}
+
+/* Ruhepositionen der Knoepfe */
+.ka-rest{position:absolute;border-radius:50%;display:flex;align-items:center;justify-content:center;touch-action:none;
+  user-select:none;-webkit-user-select:none;transition:transform .08s ease-out,filter .15s;
+  border:calc(var(--u)*.9) solid #1b0c3f;box-shadow:0 calc(var(--u)*1.2) 0 #0b0624,inset 0 calc(var(--u)*-1) 0 rgba(0,0,0,.22);}
+.ka-rest svg{width:58%;height:58%;display:block;overflow:visible;}
+.ka-rest.press{transform:scale(.9);}
+.ka-rest>*:not(svg){pointer-events:none;}
+
+.ka-move{background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.38),rgba(70,36,160,.5) 70%);opacity:.72;}
+.ka-attack{background:radial-gradient(circle at 50% 28%,#ffb08a,#f0493a 58%,#a3211b);}
+.ka-super{background:conic-gradient(#ffd23a calc(var(--p,0)*360deg),#3a2a66 0);}
+.ka-super::before{content:"";position:absolute;inset:16%;border-radius:50%;background:#2a1450;box-shadow:inset 0 calc(var(--u)*.6) 0 rgba(0,0,0,.4);}
+.ka-super svg{position:relative;}
+.ka-super.ready{animation:ka-pulse .55s ease-in-out infinite alternate;}
+.ka-super.ready svg{color:#ffd23a;}
+.ka-gadget{background:conic-gradient(rgba(10,4,30,.6) calc(var(--cd,0)*360deg),transparent 0),radial-gradient(circle at 50% 28%,#c9f4ff,#2aa2e6 62%,#15639b);}
+.ka-gadget.locked{filter:grayscale(1);opacity:.55;}
+.ka-lock{position:absolute;width:52%;height:52%;}
+.ka-lock svg{width:100%;height:100%;}
+
+@keyframes ka-pulse{from{transform:scale(1);}to{transform:scale(1.09);}}
+
+/* Munitionsanzeige unter dem Angriffsknopf */
+.ka-pips{position:absolute;display:flex;gap:calc(var(--u)*1.1);pointer-events:none;}
+.ka-pip{width:calc(var(--u)*5.5);height:calc(var(--u)*1.9);background:#2a1d52;border:calc(var(--u)*.5) solid #1b0c3f;border-radius:calc(var(--u)*1);overflow:hidden;}
+.ka-pip i{display:block;height:100%;transform-origin:0 50%;transform:scaleX(0);background:linear-gradient(#fff8c4,#ffc83a);}
+
+/* Gadget-Ladungen oberhalb des Gadget-Knopfs */
+.ka-dots{position:absolute;display:flex;gap:calc(var(--u)*.9);pointer-events:none;}
+.ka-dots i{width:calc(var(--u)*2.2);height:calc(var(--u)*2.2);border-radius:50%;background:#2a1d52;border:calc(var(--u)*.5) solid #1b0c3f;}
+.ka-dots i.on{background:#ffd23a;}
+
+/* Schwebende Sticks: Basis (Ring) und Knauf */
+.ka-base{position:absolute;border-radius:50%;box-sizing:border-box;pointer-events:none;
+  border:calc(var(--u)*.8) solid rgba(255,255,255,.42);background:rgba(24,12,60,.3);}
+.ka-base.aim{border-color:#ffd23a;background:rgba(255,210,58,.14);}
+.ka-base.cancel{border-color:#ff5a5a;opacity:.55;}
+.ka-knob{position:absolute;border-radius:50%;box-sizing:border-box;pointer-events:none;
+  background:radial-gradient(circle at 40% 34%,#ffffff,#c9bfff 58%,#7d63e8);
+  border:calc(var(--u)*.8) solid #1b0c3f;box-shadow:0 calc(var(--u)*.8) 0 #0b0624;}
+.ka-knob-attack{background:radial-gradient(circle at 40% 34%,#ffffff,#ffc2ad 55%,#e8372c);}
+.ka-knob-super{background:radial-gradient(circle at 40% 34%,#ffffff,#fff0a6 55%,#ffb81f);}

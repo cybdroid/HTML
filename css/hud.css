@@ -1,0 +1,127 @@
+/* Krawall Arena - HUD-Stil (Besitzer: H2). Bunt, cartoonhaft, dicke dunkle Konturen. Groessen in calc(var(--u) * N).
+ * Das HUD fängt keine Beruehrungen ab: nur der Pause-Knopf und der Pause-Dialog sind klickbar. */
+
+#hud{pointer-events:none;}
+#hud>*{pointer-events:none;}
+
+/* ---------- Punktestand oben mittig ---------- */
+.hud-top{position:absolute;left:0;top:0;right:0;bottom:0;}
+.hud-score{position:absolute;left:50%;top:calc(var(--safe-t) + var(--u)*1.6);transform:translateX(-50%);
+  display:flex;align-items:center;gap:calc(var(--u)*1.2);padding:calc(var(--u)*0.9) calc(var(--u)*2.4);
+  min-width:calc(var(--u)*40);border-radius:calc(var(--u)*4.5);background:#1d1047;
+  border:calc(var(--u)*.7) solid #0b0624;box-shadow:0 calc(var(--u)*.9) 0 #0b0624;}
+.hud-side{display:flex;align-items:center;gap:calc(var(--u)*1);flex:1 1 0;min-width:0;}
+.hud-foe{justify-content:flex-end;}
+.hud-ico{display:inline-block;width:calc(var(--u)*4.2);height:calc(var(--u)*4.2);flex:0 0 auto;}
+.hud-ico svg{width:100%;height:100%;display:block;}
+.hud-val{font-family:var(--font-display);font-size:calc(var(--u)*5.6);line-height:1;color:#fff;
+  -webkit-text-stroke:calc(var(--u)*.7) #0b0624;paint-order:stroke fill;text-shadow:0 calc(var(--u)*.7) 0 #0b0624;}
+.hud-sub{font-family:var(--font-text);font-weight:900;font-size:calc(var(--u)*2.2);opacity:.85;white-space:nowrap;}
+.hud-mid{display:flex;flex-direction:column;align-items:center;min-width:calc(var(--u)*13);}
+.hud-mode{font-family:var(--font-text);font-weight:900;font-size:calc(var(--u)*2.2);color:#ffd23a;letter-spacing:.04em;text-transform:uppercase;}
+.hud-time{font-family:var(--font-display);font-size:calc(var(--u)*5);line-height:1;color:#fff;
+  -webkit-text-stroke:calc(var(--u)*.6) #0b0624;paint-order:stroke fill;}
+.hud-time.low{color:#ff5b5b;}
+
+/* Zeile unter dem Punktestand: Zustand des Modus */
+.hud-center{position:absolute;left:50%;transform:translateX(-50%);
+  top:calc(var(--safe-t) + var(--u)*14.2);display:flex;flex-direction:column;align-items:center;text-align:center;}
+.hud-ctext{font-family:var(--font-display);font-size:calc(var(--u)*3.2);color:#fff;
+  -webkit-text-stroke:calc(var(--u)*.7) #0b0624;paint-order:stroke fill;white-space:nowrap;}
+.hud-csub{font-family:var(--font-text);font-weight:900;font-size:calc(var(--u)*2.1);color:#ffe9a6;
+  -webkit-text-stroke:calc(var(--u)*.45) #0b0624;paint-order:stroke fill;white-space:nowrap;}
+.hud-progress{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--safe-t) + var(--u)*18.8);
+  width:calc(var(--u)*30);height:calc(var(--u)*1.6);border-radius:calc(var(--u)*1);background:#120832;border:calc(var(--u)*.5) solid #0b0624;overflow:hidden;display:none;}
+.hud-progress.on{display:block;}
+.hud-progress i{display:block;height:100%;width:0;background:linear-gradient(#ffe46b,#ffae1a);transform-origin:0 50%;}
+
+/* ---------- Team-Status: Portraets mit Lebensbalken ---------- */
+.hud-team{position:absolute;top:calc(var(--safe-t) + var(--u)*2);display:flex;flex-direction:column;gap:calc(var(--u)*1.2);}
+.hud-team-own{left:calc(var(--safe-l) + var(--u)*2);top:calc(var(--safe-t) + var(--u)*11.2);}
+.hud-team-foe{right:calc(var(--safe-r) + var(--u)*2);align-items:flex-end;}
+.hud-chip{display:flex;align-items:center;gap:calc(var(--u)*1);padding:calc(var(--u)*.6);border-radius:calc(var(--u)*2.4);
+  background:rgba(18,8,50,.82);border:calc(var(--u)*.5) solid #0b0624;width:calc(var(--u)*22);}
+.hud-team-foe .hud-chip{flex-direction:row-reverse;}
+.hud-port{width:calc(var(--u)*6.4);height:calc(var(--u)*6.4);border-radius:50%;background:#2a1a5e;border:calc(var(--u)*.5) solid #0b0624;
+  object-fit:cover;flex:0 0 auto;}
+.hud-chip.me .hud-port{border-color:#4be36a;}
+.hud-chip.dead .hud-port{filter:grayscale(1) brightness(.5);}
+.hud-hp{flex:1 1 auto;height:calc(var(--u)*2.4);border-radius:calc(var(--u)*1.2);background:#0b0624;overflow:hidden;position:relative;}
+.hud-hp i{position:absolute;left:0;top:0;bottom:0;width:100%;transform-origin:0 50%;background:#4be36a;}
+.hud-team-foe .hud-hp i{background:#ff4b4b;}
+.hud-chip.me .hud-hp i{background:#4be36a;}
+.hud-team-own .hud-chip:not(.me) .hud-hp i{background:#2f9bff;}
+.hud-chip.dead{opacity:.55;}
+
+/* ---------- Killfeed oben rechts ---------- */
+.hud-feed{position:absolute;right:calc(var(--safe-r) + var(--u)*2);top:calc(var(--safe-t) + var(--u)*33);
+  display:flex;flex-direction:column;align-items:flex-end;gap:calc(var(--u)*.8);}
+.hud-feed-line{font-family:var(--font-text);font-weight:900;font-size:calc(var(--u)*2.1);color:#fff;white-space:nowrap;
+  background:rgba(18,8,50,.8);padding:calc(var(--u)*.6) calc(var(--u)*1.4);border-radius:calc(var(--u)*1.6);
+  border:calc(var(--u)*.4) solid #0b0624;transition:opacity .5s;}
+.hud-feed-line b{font-weight:900;}
+.hud-feed-line .k{color:#4be36a;}
+.hud-x{display:inline-block;width:calc(var(--u)*2.6);height:calc(var(--u)*2.6);vertical-align:middle;}
+.hud-x svg{width:100%;height:100%;display:block;}
+.hud-feed-line .v{color:#ff8a8a;}
+.hud-feed-line.own .k{color:#7fb8ff;}
+
+/* ---------- Banner (gross, animiert) und Toast ---------- */
+.hud-banner{position:absolute;left:50%;top:calc(var(--safe-t) + var(--u)*30);transform:translate(-50%,-50%);
+  text-align:center;opacity:0;white-space:nowrap;}
+.hud-banner.show{animation:hudPop 1.6s ease-out forwards;}
+.hud-banner.quick{animation:hudPopQ .9s ease-out forwards;}
+.hud-btext{font-family:var(--font-display);font-size:calc(var(--u)*11);line-height:.95;color:#ffd23a;
+  -webkit-text-stroke:calc(var(--u)*1.2) #1b0c3f;paint-order:stroke fill;text-shadow:0 calc(var(--u)*1.4) 0 #1b0c3f;transform:rotate(-3deg);}
+.hud-bsub{font-family:var(--font-text);font-weight:900;font-size:calc(var(--u)*3);color:#fff;
+  -webkit-text-stroke:calc(var(--u)*.6) #1b0c3f;paint-order:stroke fill;margin-top:calc(var(--u)*.6);}
+.hud-banner.blue .hud-btext{color:#7fc8ff;}
+.hud-banner.red .hud-btext{color:#ff7a7a;}
+.hud-banner.green .hud-btext{color:#7dff9e;}
+@keyframes hudPop{
+  0%{opacity:0;transform:translate(-50%,-50%) scale(2.4);}
+  12%{opacity:1;transform:translate(-50%,-50%) scale(.92);}
+  20%{transform:translate(-50%,-50%) scale(1.05);}
+  28%{transform:translate(-50%,-50%) scale(1);}
+  80%{opacity:1;transform:translate(-50%,-50%) scale(1);}
+  100%{opacity:0;transform:translate(-50%,-50%) scale(1.15);}
+}
+@keyframes hudPopQ{
+  0%{opacity:0;transform:translate(-50%,-50%) scale(1.8);}
+  18%{opacity:1;transform:translate(-50%,-50%) scale(1);}
+  70%{opacity:1;}
+  100%{opacity:0;}
+}
+.hud-toast{position:absolute;left:50%;top:calc(var(--safe-t) + var(--u)*26);transform:translateX(-50%);
+  font-family:var(--font-text);font-weight:900;font-size:calc(var(--u)*2.6);color:#fff;white-space:nowrap;
+  -webkit-text-stroke:calc(var(--u)*.5) #0b0624;paint-order:stroke fill;transition:opacity .4s;opacity:0;}
+.hud-toast.on{opacity:1;}
+
+/* Ausgeschieden / Wiedergeburt */
+.hud-respawn{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--safe-t) + var(--u)*40);
+  font-family:var(--font-display);font-size:calc(var(--u)*4.2);color:#fff;white-space:nowrap;
+  -webkit-text-stroke:calc(var(--u)*.8) #0b0624;paint-order:stroke fill;display:none;}
+.hud-respawn.on{display:block;}
+
+/* ---------- Pause-Knopf und Pause-Dialog (liegen in der Modal-Ebene, damit sie klickbar bleiben) ---------- */
+.hud-pause{position:absolute;left:calc(var(--safe-l) + var(--u)*2);top:calc(var(--safe-t) + var(--u)*2);
+  width:calc(var(--u)*7.6);height:calc(var(--u)*7.6);border-radius:calc(var(--u)*2.4);background:#1d1047;
+  border:calc(var(--u)*.7) solid #0b0624;box-shadow:0 calc(var(--u)*.7) 0 #0b0624;display:flex;align-items:center;justify-content:center;
+  pointer-events:auto;z-index:2;}
+.hud-pause .hud-ico{width:calc(var(--u)*4.4);height:calc(var(--u)*4.4);}
+.hud-pause:active{transform:translateY(calc(var(--u)*.4));}
+.hud-pause.off{display:none;}
+.hud-pmodal{position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(10,4,30,.72);display:none;
+  align-items:center;justify-content:center;pointer-events:auto;z-index:5;}
+.hud-pmodal.on{display:flex;}
+.hud-pdialog{display:flex;flex-direction:column;align-items:stretch;gap:calc(var(--u)*2.2);padding:calc(var(--u)*4) calc(var(--u)*5);
+  min-width:calc(var(--u)*44);border-radius:calc(var(--u)*5);background:#2a1470;border:calc(var(--u)*.9) solid #0b0624;
+  box-shadow:0 calc(var(--u)*1.4) 0 #0b0624;}
+.hud-ptitle{font-family:var(--font-display);font-size:calc(var(--u)*7);text-align:center;color:#ffd23a;
+  -webkit-text-stroke:calc(var(--u)*.9) #0b0624;paint-order:stroke fill;text-shadow:0 calc(var(--u)*1) 0 #0b0624;}
+.hud-btn{font-family:var(--font-display);font-size:calc(var(--u)*4.2);color:#fff;height:calc(var(--u)*9);border-radius:calc(var(--u)*3);
+  background:#3c2a86;border:calc(var(--u)*.7) solid #0b0624;box-shadow:0 calc(var(--u)*.8) 0 #0b0624;padding:0 calc(var(--u)*3);
+  touch-action:manipulation;}
+.hud-btn:active{transform:translateY(calc(var(--u)*.6));box-shadow:0 calc(var(--u)*.2) 0 #0b0624;}
+.hud-btn.primary{background:#2fb35a;}
+.hud-btn.danger{background:#c63a3a;}

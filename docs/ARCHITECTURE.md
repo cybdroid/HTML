@@ -196,6 +196,12 @@ KA.Audio.init() / unlock() / setVolumes({music, sfx}) / playMusic('menu'|'battle
         / handleEvents(events, sim, localUnit) / setListener(x, y) / suspend() / resume()
 ```
 
+Wichtig fuer Aufrufer:
+- `c.update` setzt `object3D.rotation.y` selbst (beim Zielen `aimAngle`, sonst `facing`) und wendet `st.z` intern als Hebung an. Von aussen nur `object3D.position.x/z` setzen, nie `position.y` aus z.
+- `play('death')` haelt an, bis `play('spawn')` kommt. `win`/`lose` bleiben bis zum Neubau der Figur.
+- `KA.Characters.warm(brawlerId, skinId, lod)` baut Figuren vor (gegen Ruckler beim Matchstart).
+- `KA.Audio.handleEvents` spielt bei `matchEnd` selbst Sieg-/Niederlage-Musik. `playMusic('battle')` waehlt zufaellig zwischen zwei Stuecken. Der AudioContext entsteht erst in `unlock()`.
+
 ## 10. Eingabe (H1, `KA.Input`)
 
 `init(el)`, `enable(sim, localId)`, `disable()`, `reset()`, `poll(dt)` -> `{ mx, my, aim, actions:[{type:'attack'|'super'|'gadget', aim|null}] }`, `setLeftHanded(bool)`.
