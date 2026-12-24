@@ -49,6 +49,10 @@ Die Ladereihenfolge steht in `index.html`. Beim Laden darf ein Modul nur auf ber
 deshalb IMMER mit `KA.viewport.toStage(e.clientX, e.clientY)` umrechnen, nie `getBoundingClientRect` + clientX mischen.
 UI-Groessen in CSS: `calc(var(--u) * N)`. Die Buehne ist mindestens 165u breit und 100u hoch (20:9-Handys ca. 222u breit).
 Notch-Abstaende: `var(--safe-l/t/r/b)`. Schriften: `var(--font-display)` (Titel/Zahlen), `var(--font-text)`.
+**Alte WebViews (ab Chrome 80):** kein `inset` in CSS, kein `-webkit-text-stroke` + `paint-order` auf HTML-Text. Textkonturen kommen aus
+`text-shadow:var(--ol-1|--ol-2|--ol-3)` (duenn, mittel, dick mit Fallschatten). Fehlt Flexbox-`gap`, traegt `<html>` die Klasse `no-flexgap`;
+Layouts mit `gap` brauchen dafuer Ersatzraender (`.no-flexgap .x>*+*{margin-left:...}`).
+Solange ein Eingabefeld den Fokus hat, friert `KA.viewport` die Buehnengroesse ein (Bildschirmtastatur).
 Ebenen in `#stage`: `#gl` (WebGL) < `#overlay` (2D-Canvas fuer Namensschilder) < `#hud` < `#controls` < `#ui` < `#modal` < `#boot`.
 
 `js/main.js` ist der Ablauf und zugleich das Beispiel, wie alle Schnittstellen aufgerufen werden - **bitte lesen**.
@@ -208,7 +212,7 @@ Wichtig fuer Aufrufer:
 
 ## 10. Eingabe (H1, `KA.Input`)
 
-`init(el)`, `enable(sim, localId)`, `disable()`, `reset()`, `poll(dt)` -> `{ mx, my, aim, actions:[{type:'attack'|'super'|'gadget', aim|null}] }`, `setLeftHanded(bool)`.
+`init(el)`, `enable(sim, localId)`, `disable()`, `reset()`, `vibrate(ms)` (achtet auf die Einstellung `haptics`), `poll(dt)` -> `{ mx, my, aim, actions:[{type:'attack'|'super'|'gadget', aim|null}] }`, `setLeftHanded(bool)`.
 Links schwebender Bewegungsstick, rechts Angriffsstick (Tippen = Auto-Zielen, Ziehen = Zielen, zurueck in die Mitte = Abbruch), Super-Knopf mit
 Ladeanzeige (ebenfalls tippen/ziehen), Gadget-Knopf. Echtes Multitouch. Desktop: WASD + Maus, Leertaste/E Super, Q Gadget.
 
