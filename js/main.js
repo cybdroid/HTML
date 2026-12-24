@@ -47,6 +47,7 @@
       KA.HUD.init($('hud'), $('overlay'));
       KA.UI.init($('ui'), $('modal'));
       KA.viewport.onResize(resize);
+      $('gl').addEventListener('webglcontextlost', () => { if (App.state === 'match' && !App.sim.result) KA.HUD.openPause(); });
       resize();
       progress(1, 'Los geht\'s!');
       requestAnimationFrame(frame);
@@ -130,6 +131,8 @@
     if (App.state !== 'match') return;
     App.paused = false;
     const r = App.sim.result || App.sim.forfeit(App.localId);
+    // Ereignisse vom Aufgeben noch abholen, sonst laeuft die Kampfmusik im Ergebnis weiter
+    KA.Audio.handleEvents(App.sim.drainEvents(), App.sim, App.sim.unitById(App.localId));
     finishMatch(r);
   }
 
@@ -196,6 +199,7 @@
       KA.Renderer.handleEvents(events);
       KA.HUD.handleEvents(events);
       KA.Audio.handleEvents(events, sim, local);
+      haptics(events, local);
     }
     KA.Audio.setListener(local.x, local.y);
     const alpha = App.paused ? 1 : KA.util.clamp(App.acc / DT, 0, 1);
@@ -212,6 +216,16 @@
     if (sim.result && !App.paused) {
       App.endT += dt;
       if (App.endT > 3.2) finishMatch(sim.result);   // Sieges-/Niederlagen-Jubel ausspielen lassen
+    }
+  }
+
+  /* Vibration bei eigenem Abschuss und schweren Treffern */
+  function haptics(events, local) {
+    if (!KA.Input.vibrate || App.match.autoPlay) return;
+    for (const e of events) {
+      if (e.type === 'death' && e.killerId === local.id && e.unitId !== local.id) KA.Input.vibrate(45);
+      else if (e.type === 'death' && e.unitId === local.id) KA.Input.vibrate(120);
+      else if (e.type === 'damage' && e.targetId === local.id && e.amount > local.maxHp * 0.15) KA.Input.vibrate(25);
     }
   }
 

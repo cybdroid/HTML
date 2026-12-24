@@ -23,7 +23,14 @@
     return { t: parseFloat(c.paddingTop) || 0, r: parseFloat(c.paddingRight) || 0, b: parseFloat(c.paddingBottom) || 0, l: parseFloat(c.paddingLeft) || 0 };
   }
 
+  /* Bildschirmtastatur offen: Groesse einfrieren, sonst schrumpft die ganze Oberflaeche */
+  function typing() {
+    const a = document.activeElement;
+    return !!(a && (a.tagName === 'INPUT' && !/range|checkbox|radio|button/.test(a.type) || a.tagName === 'TEXTAREA'));
+  }
+
   function refresh() {
+    if (V.w && typing()) return;
     const iw = Math.max(1, window.innerWidth), ih = Math.max(1, window.innerHeight);
     const stage = document.getElementById('stage');
     V.rotated = ih > iw;
@@ -49,9 +56,22 @@
     cbs.forEach(fn => { try { fn(V); } catch (e) { console.error(e); } });
   }
 
+  /* Flex-gap gibt es erst ab Chrome 84: Klasse no-flexgap schaltet Ersatz-Raender in der CSS frei */
+  function checkFlexGap() {
+    const f = document.createElement('div');
+    f.style.cssText = 'display:flex;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden';
+    f.appendChild(document.createElement('div')); f.appendChild(document.createElement('div'));
+    document.body.appendChild(f);
+    const ok = f.scrollHeight === 1;
+    f.remove();
+    document.documentElement.classList.toggle('no-flexgap', !ok);
+  }
+  if (document.body) checkFlexGap(); else document.addEventListener('DOMContentLoaded', checkFlexGap);
+
   let timer = 0;
   function later() { clearTimeout(timer); refresh(); timer = setTimeout(refresh, 250); }
   window.addEventListener('resize', later);
+  document.addEventListener('focusout', () => setTimeout(later, 60));
   window.addEventListener('orientationchange', later);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', later);
 })();
