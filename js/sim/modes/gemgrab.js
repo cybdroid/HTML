@@ -90,8 +90,8 @@
       const own = teamGems(sim, local.team), foe = teamGems(sim, 1 - local.team);
       const cd = st.cd;
       return {
-        left: { icon: 'gem', value: own, color: KA.TEAM_COLORS[0], sub: 'Ziel ' + GOAL },
-        right: { icon: 'gem', value: foe, color: KA.TEAM_COLORS[1], sub: 'Gegner' },
+        left: { icon: 'gem', value: own, color: KA.TEAM_COLORS[0], sub: 'Ziel ' + GOAL, seg: { n: GOAL, value: own } },
+        right: { icon: 'gem', value: foe, color: KA.TEAM_COLORS[1], sub: 'Gegner', seg: { n: GOAL, value: foe } },
         center: cd
           ? { text: 'Countdown ' + Math.max(0, Math.ceil(cd.t)), sub: cd.team === local.team ? 'Haltet durch!' : 'Holt sie euch!' }
           : { text: 'Kristalle sammeln', sub: 'Ziel: ' + GOAL + ' Kristalle' },

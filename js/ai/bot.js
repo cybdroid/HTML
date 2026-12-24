@@ -52,21 +52,54 @@
           wantFire: false, wantSuper: false, wantGadget: false,
           superTgt: null, superRange: 6,
           holdT: 0, superHold: 0, gadgetT: 0,
-          retreat: false, kick: null,
+          retreat: false, heal: false, kick: null,
           lx: u.x, ly: u.y, stuckT: 0, unstuckT: 0, ux: 0, uy: 0
         };
       }
 
       /* Ziel: sichtbare Gegner (Gebuesch beachten), sonst Gebaeude in Reichweite.
        * Bis zu welcher Entfernung man sich anlaufen laesst: im Showdown vorsichtiger (wer zuerst laeuft, stirbt zuerst). */
-      function pickTarget(u, range) {
+      /* Showdown: nur kaempfen, wenn im Vorteil (Leben, Wuerfel, Reichweite), der Gegner verletzt ist
+       * oder man selbst gerade getroffen wird. Sonst weicht man aus. */
+      function sdGate(u, e) {
+        const hu = u.hp / u.maxHp, he = e.hp / e.maxHp;
+        if ((u.hurtT || 0) > 0.5) return true;
+        if (he <= 0.45) return true;
+        if (hu - he >= 0.25) return true;
+        if ((u.cubes || 0) - (e.cubes || 0) >= 2) return true;
+        return (def2range(u) - def2range(e)) >= 2;
+      }
+      function def2range(v) { const d = v.def || KA.BRAWLERS[v.brawlerId]; return d.attack.range || 6; }
+
+      /* Naechstes Gebuschfeld, das von sichtbaren Gegnern mindestens 5 Kacheln entfernt liegt */
+      function healSpot(u) {
+        const list = sim.modeState && sim.modeState.bushes;
+        if (!list || !list.length) return null;
+        let best = null, bd = 1e9;
+        for (const q of list) {
+          const d = Math.hypot(q.x - u.x, q.y - u.y);
+          if (d >= bd) continue;
+          let ok = true;
+          for (const e of sim.units) {
+            if (!e.alive || e.team === u.team) continue;
+            if (Math.hypot(e.x - q.x, e.y - q.y) < 5) { ok = false; break; }
+          }
+          if (ok) { bd = d; best = q; }
+        }
+        return best;
+      }
+
+      function pickTarget(u, range, healing) {
         let best = null, bs = 1e9;
-        const engage = mode && mode.id === 'showdown' ? Math.max(6, range * 1.0 + 1.5) : 16;
+        const isSd = !!mode && mode.id === 'showdown';
+        const engage = isSd ? Math.max(6, range * 1.0 + 1.5) : 16;
         for (const e of sim.units) {
           if (!e.alive || e.team === u.team || e.air) continue;
           if (!sim.canSee(u.team, e)) continue;
           const d = Math.hypot(e.x - u.x, e.y - u.y);
           if (d > engage) continue;
+          if (isSd && !sdGate(u, e)) continue;
+          if (healing && d > range * 0.8) continue;
           const s = d + (e.hp / e.maxHp) * 3 - (e.gems || 0) * 0.4 - (e.hasBall ? 1 : 0);
           if (s < bs) { bs = s; best = { ref: e, isStruct: false, d }; }
         }
@@ -184,6 +217,8 @@
         }
       }
 
+      function hpF0(u) { return u.hp / u.maxHp; }
+
       function think(u, b) {
         const def = u.def || KA.BRAWLERS[u.brawlerId];
         const att = def.attack, sup = def.super;
@@ -196,7 +231,12 @@
         b.speed = att.projSpeed || 12;
 
         /* Zielwahl und Reaktionszeit (Anfaenger brauchen laenger) */
-        const tgt = pickTarget(u, range);
+        const sd = !!mode && mode.id === 'showdown';
+        if (sd) {
+          if (!b.heal && hpF0(u) < 0.45) b.heal = true;
+          else if (b.heal && hpF0(u) >= 0.85) b.heal = false;
+        }
+        const tgt = pickTarget(u, range, !!b.heal);
         const key = tgt ? (tgt.isStruct ? 's' : 'u') + tgt.ref.id : null;
         if (key !== b.targetKey) {
           b.targetKey = key;
@@ -246,6 +286,20 @@
             }
             mv = steerTo(u, b, goal.x, goal.y, 0.6);
           }
+        } else if (sd && b.heal) {
+          /* Zum Heilen ins Gebuesch; im Gebuesch stehen bleiben (Regeneration) */
+          if (sim.map.get(Math.floor(u.x), Math.floor(u.y)) === KA.T.BUSH) mv = ZERO;
+          else { const q = healSpot(u); mv = q ? steerTo(u, b, q.x, q.y, 0.4) : ZERO; }
+        } else if (sd && !tgt) {
+          /* Gegner in der Naehe, ohne Angriffsgrund: weg von ihm */
+          let near = null, nd = 8;
+          for (const e of sim.units) {
+            if (!e.alive || e.team === u.team || e.air || !sim.canSee(u.team, e)) continue;
+            const de = Math.hypot(e.x - u.x, e.y - u.y);
+            if (de < nd) { nd = de; near = e; }
+          }
+          if (near) mv = steerTo(u, b, u.x + (u.x - near.x) * 2, u.y + (u.y - near.y) * 2, 0.5);
+          else if (obj) mv = steerTo(u, b, obj.x, obj.y, 0.6);
         } else if (b.retreat) {
           /* Rueckzug: zum eigenen Startplatz; ohne Teamstartplatz (Showdown) vom naechsten Gegner weg */
           if (sim.map.spawns[u.team] && sim.map.spawns[u.team].length) {
@@ -367,7 +421,10 @@
         tick(dt) {
           if (!sim || sim.result) return;
           if (!grid || sim.time - gridT >= 0.5) { grid = N.grid(sim.map); gridT = sim.time; }
-          for (const u of sim.units) {
+          /* Reihenfolge pro Tick abwechseln, damit kein Team bei gleichzeitigen Aktionen systematisch zuerst handelt */
+          const list = sim.units, rev = ((sim.time * 60) | 0) % 2 === 1;
+          for (let k = 0; k < list.length; k++) {
+            const u = rev ? list[list.length - 1 - k] : list[k];
             if (!u.isBot) continue;
             let b = brains.get(u.id);
             if (!b) { b = newBrain(u); brains.set(u.id, b); }

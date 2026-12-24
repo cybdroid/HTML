@@ -48,6 +48,7 @@
       if (lat > width / 2 + v.r) continue;
       const dd = Math.max(0.001, Math.hypot(dx, dy));
       C.damage(sim, v, dmg, u, { knock: opts && opts.knock ? { dx: dx / dd, dy: dy / dd, dist: opts.knock } : null, status: opts && opts.status, type: opts && opts.type });
+      if (opts && opts.chg) C.charge(sim, u, opts.chg, v);
       sim.emit('hit', { x: v.x, y: v.y, style: opts && opts.style || 'punch', targetId: v.id, ownerId: u.id });
       n++;
     }
@@ -63,7 +64,7 @@
       for (let i = 0; i < n; i++) {
         const a = r.a + (n > 1 ? (i / (n - 1) - 0.5) * spread : 0);
         C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'attack', style: at.style, x: u.x, y: u.y, angle: a,
-          speed: at.projSpeed, r: at.projRadius, range: rng, dmg: at.damage * dmgMul(u) * 0.55, dmgMin: at.damage * dmgMul(u) });
+          speed: at.projSpeed, r: at.projRadius, range: rng, dmg: at.damage * dmgMul(u) * 0.55, dmgMin: at.damage * dmgMul(u), chg: at.charge });
         shotEvent(sim, u, at.style, u.x, u.y, a);
       }
       return true;
@@ -76,7 +77,7 @@
           if (!u.alive) return;
           const a = r.a;
           C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'attack', style: at.style, x: u.x, y: u.y, angle: a,
-            speed: at.projSpeed, r: at.projRadius, range: rng, dmg: at.damage * dmgMul(u) });
+            speed: at.projSpeed, r: at.projRadius, range: rng, dmg: at.damage * dmgMul(u), chg: at.charge });
           shotEvent(sim, u, at.style, u.x, u.y, a);
         });
       }
@@ -89,7 +90,7 @@
       for (let i = 0; i < at.count; i++) {
         schedule(u, i * at.interval, () => {
           if (!u.alive) return;
-          coneHit(sim, u, r.a, at.range, at.width, at.damage * dmgMul(u), { knock: 0.4, style: 'punch' });
+          coneHit(sim, u, r.a, at.range, at.width, at.damage * dmgMul(u), { knock: 0.4, style: 'punch', chg: at.charge });
         });
       }
       u.busyT = at.count * at.interval;
@@ -104,7 +105,7 @@
       C.spawnLob(sim, { ownerId: u.id, team: u.team, x0: u.x, y0: u.y, x1: tx, y1: ty, flight: at.flight, radius: at.radius,
         style: at.style, src: u,
         onLand: s => {
-          C.radiusHit(s, tx, ty, at.radius, u.team, u, dmg, { structures: true });
+          C.radiusHit(s, tx, ty, at.radius, u.team, u, dmg, { structures: true, chg: at.charge });
           spawnPuddle(s, u, tx, ty, pud.time + (starOn(u) && u.def.star.kind === 'burnLonger' ? u.def.star.time : 0), pud.dps, at.radius);
         }
       });
@@ -114,7 +115,7 @@
     wave(sim, u, d, r) {
       const at = d.attack;
       C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'attack', style: at.style, x: u.x, y: u.y, angle: r.a,
-        speed: at.projSpeed, r: at.width / 2, range: at.range * r.frac, dmg: at.damage * dmgMul(u), pierce: true });
+        speed: at.projSpeed, r: at.width / 2, range: at.range * r.frac, dmg: at.damage * dmgMul(u), pierce: true, chg: at.charge });
       shotEvent(sim, u, at.style, u.x, u.y, r.a);
       return true;
     },
@@ -122,7 +123,7 @@
     pierce(sim, u, d, r) {
       const at = d.attack;
       C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'attack', style: at.style, x: u.x, y: u.y, angle: r.a,
-        speed: at.projSpeed, r: at.projRadius, range: at.range * r.frac, dmg: at.damage * dmgMul(u), pierce: true,
+        speed: at.projSpeed, r: at.projRadius, range: at.range * r.frac, dmg: at.damage * dmgMul(u), pierce: true, chg: at.charge,
         status: { kind: 'slow', time: at.slowTime, mul: at.slow } });
       shotEvent(sim, u, at.style, u.x, u.y, r.a);
       return true;
@@ -141,6 +142,7 @@
             if (U.segDist(v.x, v.y, self.px, self.py, self.x, self.y) > at.width / 2 + v.r) continue;
             hit.add(v.id);
             C.damage(s, v, dmg, self, { knock: { dx: vx, dy: vy, dist: 0.6 }, type: 'attack' });
+            C.charge(s, self, at.charge, v);
             s.emit('hit', { x: v.x, y: v.y, style: at.style, targetId: v.id, ownerId: self.id });
           }
         } };
@@ -153,7 +155,7 @@
       const at = d.attack;
       C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'attack', style: at.style, x: u.x, y: u.y, angle: r.a,
         speed: at.projSpeed, r: at.projRadius, range: at.range * r.frac + 2, dmg: at.damage * dmgMul(u),
-        bounces: at.bounces, bounceRange: at.bounceRange });
+        bounces: at.bounces, bounceRange: at.bounceRange, chg: at.charge });
       shotEvent(sim, u, at.style, u.x, u.y, r.a);
       return true;
     },
@@ -163,7 +165,7 @@
       let dmg = at.damage * dmgMul(u);
       if (starOn(u) && u.def.star.kind === 'bushDamage' && u.inBush) dmg += u.def.star.damage * dmgMul(u);
       C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'attack', style: at.style, x: u.x, y: u.y, angle: r.a,
-        speed: at.projSpeed, r: at.projRadius, range: at.range * r.frac, dmg, dmgMin: at.minDamage });
+        speed: at.projSpeed, r: at.projRadius, range: at.range * r.frac, dmg, dmgMin: at.minDamage, chg: at.charge });
       shotEvent(sim, u, at.style, u.x, u.y, r.a);
       return true;
     },
@@ -171,8 +173,8 @@
     split(sim, u, d, r) {
       const at = d.attack;
       C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'attack', style: at.style, x: u.x, y: u.y, angle: r.a,
-        speed: at.projSpeed, r: at.projRadius, range: at.range * r.frac, dmg: at.damage * dmgMul(u),
-        split: { count: at.splitCount, dmg: at.splitDamage * dmgMul(u), range: at.splitRange, speed: at.splitSpeed, style: 'shardSmall' } });
+        speed: at.projSpeed, r: at.projRadius, range: at.range * r.frac, dmg: at.damage * dmgMul(u), chg: at.charge,
+        split: { count: at.splitCount, dmg: at.splitDamage * dmgMul(u), range: at.splitRange, speed: at.splitSpeed, style: 'shardSmall', chg: at.splitCharge } });
       shotEvent(sim, u, at.style, u.x, u.y, r.a);
       return true;
     }
@@ -194,7 +196,7 @@
       for (let i = 0; i < n; i++) {
         const a = r.a + (i / (n - 1) - 0.5) * spread;
         C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'super', style: s.style, x: u.x, y: u.y, angle: a,
-          speed: s.projSpeed, r: s.projRadius, range: rng, dmg: s.damage * dmgMul(u), knock: s.knockback, breaksWalls: s.breaksWalls, status });
+          speed: s.projSpeed, r: s.projRadius, range: rng, dmg: s.damage * dmgMul(u), knock: s.knockback, breaksWalls: s.breaksWalls, status, chg: s.charge });
         shotEvent(sim, u, s.style, u.x, u.y, a);
       }
       return true;
@@ -206,7 +208,7 @@
         schedule(u, i * s.interval, () => {
           if (!u.alive) return;
           C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'super', style: s.style, x: u.x, y: u.y, angle: r.a,
-            speed: s.projSpeed, r: s.projRadius, range: s.range * r.frac, dmg: s.damage * dmgMul(u), pierce: true, breaksWalls: s.breaksWalls });
+            speed: s.projSpeed, r: s.projRadius, range: s.range * r.frac, dmg: s.damage * dmgMul(u), pierce: true, breaksWalls: s.breaksWalls, chg: s.charge });
           shotEvent(sim, u, s.style, u.x, u.y, r.a);
         });
       }
@@ -219,7 +221,7 @@
       const tx = u.x + Math.cos(r.a) * dist, ty = u.y + Math.sin(r.a) * dist;
       const dmg = s.damage * dmgMul(u);
       sim.startAir(u, tx, ty, { T: s.time, height: 2.2, radius: s.radius, onLand: (sm, unit) => {
-        C.radiusHit(sm, unit.x, unit.y, s.radius, unit.team, unit, dmg, { knock: s.knockback, structures: true, type: 'super' });
+        C.radiusHit(sm, unit.x, unit.y, s.radius, unit.team, unit, dmg, { knock: s.knockback, structures: true, type: 'super', chg: s.charge });
         if (s.breaksWalls) C.breakTiles(sm, unit.x, unit.y, s.radius * 0.8);
       } });
       return true;
@@ -238,7 +240,7 @@
           C.spawnLob(sim, { ownerId: u.id, team: u.team, x0: u.x, y0: u.y, x1: tx, y1: ty, flight: s.flight, radius: s.radius,
             style: s.style, height: 2.4, src: u,
             onLand: sm => {
-              C.radiusHit(sm, tx, ty, s.radius, u.team, u, dmg, { structures: true });
+              C.radiusHit(sm, tx, ty, s.radius, u.team, u, dmg, { structures: true, chg: s.charge });
               spawnPuddle(sm, u, tx, ty, s.puddle.time, s.puddle.dps, s.radius);
             } });
         });
@@ -262,7 +264,7 @@
       C.spawnLob(sim, { ownerId: u.id, team: u.team, x0: u.x, y0: u.y, x1: tx, y1: ty, flight: s.flight, radius: s.radius,
         style: s.style, height: 1.2, src: u,
         onLand: sm => {
-          C.radiusHit(sm, tx, ty, s.radius, u.team, u, dmg, { status: { kind: 'stun', time: s.stun } });
+          C.radiusHit(sm, tx, ty, s.radius, u.team, u, dmg, { status: { kind: 'stun', time: s.stun }, chg: s.charge });
           C.spawnArea(sm, { kind: 'ice', team: u.team, ownerId: u.id, x: tx, y: ty, r: s.radius, T: s.zoneTime, status: { kind: 'slow', time: 0.4, mul: s.slow } });
         } });
       return true;
@@ -284,7 +286,7 @@
       const hp = Math.round(s.hp * u.lvlMul * (starOn(u) && d.star.kind === 'turretHp' ? d.star.mul : 1));
       sim.spawnStructure({ kind: 'turret', team: u.team, ownerId: u.id, x: p.x, y: p.y, r: 0.5, hp, maxHp: hp,
         facing: r.a, life: 25, rate: s.rate, turretRange: s.turretRange, projSpeed: s.projSpeed, projRadius: s.projRadius,
-        damage: s.damage * u.lvlMul, nextShot: 0.35, boostT: 0 });
+        damage: s.damage * u.lvlMul, nextShot: 0.35, boostT: 0, chg: s.charge });
       return true;
     },
     /* Drei Blitze nacheinander im Zielgebiet */
@@ -297,7 +299,7 @@
         const x = cx + Math.cos(a) * d2, y = cy + Math.sin(a) * d2;
         schedule(u, s.delay + i * s.interval, () => {
           sim.emit('lightning', { x, y, r: s.radius });
-          C.radiusHit(sim, x, y, s.radius, u.team, u, dmg, { structures: true, type: 'super' });
+          C.radiusHit(sim, x, y, s.radius, u.team, u, dmg, { structures: true, type: 'super', chg: s.charge });
           if (s.breaksWalls) C.breakTiles(sim, x, y, s.radius * 0.7);
         });
       }
@@ -309,7 +311,7 @@
       const s = d.super;
       C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'super', style: s.style, x: u.x, y: u.y, angle: r.a,
         speed: s.projSpeed, r: s.projRadius, range: s.range * r.frac, dmg: s.damage * dmgMul(u),
-        status: { kind: 'stun', time: s.stun },
+        status: { kind: 'stun', time: s.stun }, chg: s.charge,
         onHit: (sm, p, t) => {
           if (!t.brawlerId || !t.alive) return;
           const o = sm.unitById(p.ownerId); if (!o) return;
@@ -401,7 +403,7 @@
       if (!sim.mode.onAction(sim, u, type, aimObj)) return false;
       u.aimAngle = u.facing = Math.atan2(aimObj.dy, aimObj.dx);
       u.revealT = 1;
-      if (type === 'attack') { u.attackT = 0; u.superCharge = Math.min(1, u.superCharge + d.attack.charge); }
+      if (type === 'attack') u.attackT = 0;
       else u.superCharge = 0;
       return true;
     }
@@ -424,7 +426,6 @@
       u.boostMul = 1;
       if (!ok) return false;
       u.ammo -= 1; u.attackT = 0; u.attackBuf = 0; u.bufAim = null;
-      u.superCharge = Math.min(1, u.superCharge + d.attack.charge);
       sim.emit('attack', { unitId: u.id, kind: d.attack.kind, style: d.attack.style, x: u.x, y: u.y, angle: r.a,
         aim: { dx: Math.cos(r.a), dy: Math.sin(r.a), mag: r.frac } });
       return true;
@@ -517,7 +518,7 @@
     const a = Math.atan2(t.y - s.y, t.x - s.x);
     s.facing = a;
     C.spawnProjectile(sim, { ownerId: s.ownerId, team: s.team, kind: 'turret', style: 'turret', x: s.x, y: s.y, angle: a,
-      speed: s.projSpeed, r: s.projRadius, range: s.turretRange + 1, dmg: s.damage, dmgType: 'turret' });
+      speed: s.projSpeed, r: s.projRadius, range: s.turretRange + 1, dmg: s.damage, dmgType: 'turret', chg: s.chg });
     sim.emit('shot', { unitId: s.ownerId, style: 'turret', x: s.x, y: s.y, angle: a });
     s.nextShot = s.rate / (s.boostT > 0 ? 2 : 1);
   }

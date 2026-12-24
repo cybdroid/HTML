@@ -20,7 +20,7 @@
   const HIPY = NB * 3;                    // Zusatzkanal: Hueftoffset in Y
   const PI = Math.PI;
 
-  const FIXED = { white: '#ffffff', eye: '#14081f' };
+  const FIXED = { white: '#ffffff', eye: '#14081f', flameR: '#e63b2e', flameO: '#ff8a1f', flameY: '#ffd23a' };
   const OUTLINE_COLOR = '#170b26';
   const TPL = {};                         // Geometrie-Vorlagen je Kaempfer+Skin+Detail
   const BASE = {};                        // Basis-Toon-Material je Farbe (nie veraendert)
@@ -35,12 +35,25 @@
     return grad;
   }
 
-  /* Basis-Material: bevorzugt KA.Gfx.toon (H3), sonst eigener Fallback */
+  /* Weicher Licht-Schatten-Verlauf: 16 Stufen, linear interpoliert (kein harter Sprung) */
+  let softG = null;
+  function softGradient() {
+    if (softG) return softG;
+    const d = new Uint8Array(16);
+    for (let i = 0; i < 16; i++) {
+      const t = i / 15, sm = t * t * (3 - 2 * t);
+      d[i] = Math.round(255 * (0.4 + 0.6 * sm));
+    }
+    softG = new THREE.DataTexture(d, 16, 1, THREE.RedFormat);
+    softG.minFilter = THREE.LinearFilter; softG.magFilter = THREE.LinearFilter;
+    softG.needsUpdate = true;
+    return softG;
+  }
+  /* Basis-Material je Farbe (nie veraendert). Warmer, heller Schatten ueber Eigenleuchten statt kaltem Dunkel. */
   function baseToon(color) {
     let m = BASE[color];
     if (m) return m;
-    try { if (KA.Gfx && typeof KA.Gfx.toon === 'function') m = KA.Gfx.toon(color); } catch (e) { m = null; }
-    if (!m || !m.isMaterial) m = new THREE.MeshToonMaterial({ color: color, gradientMap: gradientMap() });
+    m = new THREE.MeshToonMaterial({ color: color, gradientMap: softGradient(), emissive: new THREE.Color('#3a1d33'), emissiveIntensity: 0.65 });
     BASE[color] = m;
     return m;
   }
@@ -279,6 +292,8 @@
       A(tg, I.armL, 2, -0.12 + 0.02 * br);
       A(tg, I.armR, 2, 0.12 - 0.02 * br);
       A(tg, I.aux, 0, 0.05 * Math.sin(t * 2.0) + 0.08 * walk);
+      A(tg, I.aux2, 2, 0.05 * Math.sin(t * 6));                 // Haare, Flammen und Huete wippen leicht
+      A(tg, I.aux2, 0, 0.03 * Math.sin(t * 4.3 + 1));
 
       // Laufen
       const sn = Math.sin(ph), cs = Math.cos(ph);

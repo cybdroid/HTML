@@ -5,7 +5,7 @@
   'use strict';
   const KA = root.KA, M = KA.ModeUtil, U = KA.util;
   const BOX_HP = 1400;
-  const GAS = { start: 50, shrink: 75, fullW: 22, fullH: 22, endW: 1.6, endH: 1.6, cx: 22, cy: 22, dps0: 0.012, dps1: 0.35, text: 'Das Gas kommt!' };
+  const GAS = { start: 60, shrink: 75, fullW: 22, fullH: 22, endW: 1.6, endH: 1.6, cx: 22, cy: 22, dps0: 0.012, dps1: 0.35, text: 'Das Gas kommt!' };
 
   function placeAll(sim, st, winner) {
     const placements = Object.assign({}, st.place);
@@ -30,7 +30,11 @@
     teams: 10, teamSize: 1, duration: 150, respawn: false, respawnTime: 0,
 
     init(sim) {
-      const st = sim.modeState = { place: {}, dead: [], ended: false, gas: {} };
+      const st = sim.modeState = { place: {}, dead: [], ended: false, gas: {}, bushes: [], cover: {} };
+      /* Gebuschfelder: Verstecke fuer Rueckzug und Verteilung (Kacheln, Mittelpunkt) */
+      for (let y = 0; y < sim.map.h; y++) for (let x = 0; x < sim.map.w; x++) {
+        if (sim.map.get(x, y) === KA.T.BUSH) st.bushes.push({ x: x + 0.5, y: y + 0.5 });
+      }
       M.gasReset(st.gas);
       for (const k of M.markers(sim, 'K')) {
         sim.spawnStructure({ kind: 'box', team: -1, ownerId: null, x: k.x, y: k.y, r: 0.6, hp: BOX_HP, maxHp: BOX_HP });
@@ -112,8 +116,20 @@
         const d = U.dist(unit.x, unit.y, s.x, s.y);
         if (d < bd) { bd = d; box = s; }
       }
-      if (box && bd < 16) return { x: box.x, y: box.y, kind: 'box', weight: 0.5 };
-      return { x: GAS.cx, y: GAS.cy, kind: 'center', weight: 0.3 };
+      if (box) return { x: box.x, y: box.y, kind: 'box', weight: 0.5 };
+      /* Ohne Kiste: Deckungspunkt im Gebuesch, weit weg vom Rest der Gruppe (keine Mitte-Stroemung) */
+      let c = st.cover[unit.id];
+      if (!c || sim.time >= c.t || U.dist(unit.x, unit.y, c.x, c.y) < 1.5) {
+        c = { x: GAS.cx, y: GAS.cy, t: sim.time + 14 };
+        const list = st.bushes;
+        for (let i = 0; i < 12 && list.length; i++) {
+          const q = list[Math.floor(sim.rng.next() * list.length)];
+          const d = U.dist(unit.x, unit.y, q.x, q.y);
+          if (d > 6 && d < 30) { c.x = q.x; c.y = q.y; break; }
+        }
+        st.cover[unit.id] = c;
+      }
+      return { x: c.x, y: c.y, kind: 'cover', weight: 0.3 };
     }
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

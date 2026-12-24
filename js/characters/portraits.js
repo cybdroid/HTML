@@ -53,12 +53,12 @@
     setup();
     const fig = KA.Characters.create(brawlerId, skinId, { lod: 'menu', outline: true });
     const H = fig.height;
-    fig.update(0.0001, { facing: Math.PI / 2 - 0.6 });   // Dreiviertelansicht
+    fig.update(0.0001, { facing: Math.PI / 2 - 0.35 });  // leichte Dreiviertelansicht, beide Augen im Bild
     fig.spawnT = 1;
     scene.add(fig.object3D);
     // Kamera eng auf Gesicht und Schultern, leicht von oben (Dreiviertel, nichts wichtiges abgeschnitten)
-    const look = 1.2;
-    const dist = 3.3;
+    const look = 1.3;
+    const dist = 3.45;
     cam.position.set(0, look + 0.14, dist);
     cam.lookAt(0, look, 0);
     cam.updateMatrixWorld(true);

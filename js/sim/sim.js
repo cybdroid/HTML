@@ -70,7 +70,7 @@
       slowT: 0, slowMul: 1, stunT: 0, frozenT: 0, speedT: 0, speedMul: 1, shieldT: 0, shieldMul: 1, burnT: 0,
       air: null, dash: null, busyT: 0, attackT: 10, hurtT: 0, regenBlock: 0, attackBuf: 0,
       gems: 0, cubes: 0, cubeMul: 1, hasBall: false, nextDamageMul: 1, boostMul: 1, starState: {}, deathOrder: -1,
-      aiming: false, bufAim: null, salvo: null, noAmmoT: 0, invulnSpawn: false,
+      aiming: false, bufAim: null, salvo: null, noAmmoT: 0, invulnSpawn: false, forfeited: false,
       stats: { kills: 0, deaths: 0, damage: 0, healing: 0, taken: 0, gemsPicked: 0, goals: 0 }
     };
   }
@@ -90,6 +90,7 @@
       this.events = [];
       this._nid = 1000;
       this._deaths = 0;
+      this._tickNo = 0; this._rev = false;
 
       const modeId = typeof setup.mode === 'string' ? setup.mode : (setup.mode && setup.mode.id);
       this.mode = (KA.Modes && KA.Modes[modeId]) || { id: modeId || 'gemgrab', name: 'Testmodus', duration: DEFAULT_DURATION, respawn: true, respawnTime: 3 };
@@ -103,6 +104,7 @@
       this.units = setup.players.map((p, i) => makeUnit(this, p, i));
       this._nid = Math.max(this._nid, this.units.length + 1);
       this.unitMap = new Map(this.units.map(u => [u.id, u]));
+      this._revUnits = this.units.slice().reverse();
       this.projectiles = []; this.lobs = []; this.areas = []; this.pickups = []; this.structures = [];
       this.ball = null;
       this.teamCount = {};
@@ -150,8 +152,16 @@
     forfeit(localId) {
       if (this.result) return this.result;
       const u = this.unitById(localId);
-      const winner = u ? (u.team === 0 ? 1 : 0) : -1;
-      this.end({ winnerTeam: winner, reason: 'forfeit' });
+      if (u) u.forfeited = true;
+      if (this.mode.id === 'showdown') {
+        // Aufgeber: schlechtester Rang aller Lebenden; Sieger = bester Ueberlebender (kein Team 1)
+        const placements = this.rankShowdown(u || null);
+        const rest = this.units.filter(v => v.alive && v !== u).sort((a, b) => (b.hp / b.maxHp) - (a.hp / a.maxHp) || a.id - b.id);
+        this.end({ winnerTeam: rest.length ? rest[0].team : -1, reason: 'forfeit', placements });
+      } else {
+        const winner = u ? (u.team === 0 ? 1 : 0) : -1;
+        this.end({ winnerTeam: winner, reason: 'forfeit' });
+      }
       return this.result;
     }
 
@@ -240,29 +250,35 @@
     _newId() { return this._nid++; }
 
     /* ---------- Ende ---------- */
+    /* Showdown-Rang: Ueberlebende zuerst (hoechster Lebensanteil vorn), danach nach Todeszeitpunkt (spaeter = besser).
+     * forfeiter (optional): noch lebend -> landet auf dem schlechtesten Rang aller noch Lebenden. */
+    rankShowdown(forfeiter) {
+      const alive = this.units.filter(v => v.alive && v !== forfeiter)
+        .sort((a, b) => (b.hp / b.maxHp) - (a.hp / a.maxHp) || a.id - b.id);
+      const dead = this.units.filter(v => !v.alive && v !== forfeiter).sort((a, b) => b.deathOrder - a.deathOrder);
+      const order = forfeiter && forfeiter.alive ? alive.concat([forfeiter], dead) : alive.concat(dead);
+      const placements = {};
+      order.forEach((u, i) => { placements[u.id] = i + 1; });
+      return placements;
+    }
+
     end(opts) {
       if (this.result) return this.result;
       opts = opts || {};
       const score = opts.score || [this.modeState.scoreA | 0, this.modeState.scoreB | 0];
-      let placements = opts.placements || null;
-      if (!placements && this.mode.id === 'showdown') {
-        // Rang: Ueberlebende zuerst, dann nach Todeszeitpunkt (spaeter = besser)
-        const order = this.units.slice().sort((a, b) => {
-          if (a.alive !== b.alive) return a.alive ? -1 : 1;
-          return b.deathOrder - a.deathOrder;
-        });
-        placements = {};
-        order.forEach((u, i) => { placements[u.id] = i + 1; });
-      }
-      let mvp = null, best = -1;
+      const placements = opts.placements || (this.mode.id === 'showdown' ? this.rankShowdown(null) : null);
+      const wt = opts.winnerTeam == null ? -1 : opts.winnerTeam;
+      // MVP: aus dem Siegerteam (bei Unentschieden aus allen), nie der Aufgebende, bei 0 Leistung null
+      let mvp = null, best = 0;
       for (const u of this.units) {
+        if (u.forfeited || (wt >= 0 && u.team !== wt)) continue;
         const s = u.stats;
         const v = s.kills * 3 + s.damage / 1000 + s.healing / 2000 + s.goals * 4 + s.gemsPicked;
         if (v > best) { best = v; mvp = u; }
       }
       this.phase = 'ended';
       this.result = {
-        winnerTeam: opts.winnerTeam == null ? -1 : opts.winnerTeam,
+        winnerTeam: wt,
         reason: opts.reason || 'end',
         duration: this.time,
         mvpId: mvp ? mvp.id : null,
@@ -299,7 +315,11 @@
         }
       }
       const playing = this.phase === 'playing';
-      for (const u of this.units) this.updateUnit(u, dt, playing);
+      // Verarbeitungsrichtung wechselt jeden Tick: kein fester Vorteil fuer eine Seite
+      this._tickNo++;
+      this._rev = (this._tickNo & 1) === 1;
+      const order = this._rev ? this._revUnits : this.units;
+      for (let i = 0; i < order.length; i++) this.updateUnit(order[i], dt, playing);
       this.separateUnits();
       KA.Abilities.tickWorld(this, dt, playing);
       KA.Combat.tickWorld(this, dt);
@@ -452,7 +472,7 @@
     addCube(u) {
       u.cubes++;
       u.maxHp += 400; u.hp += 400;
-      u.cubeMul = (u.cubeMul || 1) * 1.1;
+      u.cubeMul = 1 + 0.1 * u.cubes;   // additiv: je Wuerfel +10 % Schaden
     }
 
     prune() {

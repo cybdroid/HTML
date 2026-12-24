@@ -50,12 +50,14 @@
   }
 
   /* Zahl hochzaehlen (Ergebnis). Stoppt, sobald das Element nicht mehr im Dokument ist. */
-  function countUp(el, from, to, ms, render) {
+  function countUp(el, from, to, ms, render, tick) {
     const t0 = performance.now();
+    let last = -1e9;
     const step = now => {
       if (!el.isConnected) return;
       const t = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - t, 3);
       el.textContent = render(Math.round(from + (to - from) * e));
+      if (tick && t < 1 && now - last > 90) { last = now; tick(); }
       if (t < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -127,6 +129,23 @@
 
   function notEnough(need, what) { return 'Dir fehlen noch ' + fmt(need) + ' ' + what; }
 
+  /* Kompakte Zahlen fuer enge Stellen: 5200 -> "5,2 K", 400000 -> "400 K" */
+  const short1 = x => (x >= 100 ? String(Math.round(x)) : String(Math.round(x * 10) / 10).replace('.', ','));
+  const compact = n => n >= 1e6 ? short1(n / 1e6) + ' Mio' : n >= 1e3 ? short1(n / 1e3) + ' K' : fmt(n);
+  const dec = x => x.toFixed(x % 1 ? 1 : 0).replace('.', ',');
+
+  /* Belohnung als Liste aus Symbol, Menge und Name (Pfad, Ergebnis, Lobby) */
+  function rewardParts(r, short) {
+    const out = [];
+    if (r.coins) out.push({ icon: 'coin', amount: '+' + fmt(r.coins), name: 'Münzen' });
+    if (r.gems) out.push({ icon: 'juwel', amount: '+' + r.gems, name: r.gems === 1 ? 'Juwel' : 'Juwelen' });
+    if (r.pp) out.push({ icon: 'powerpoint', amount: '+' + r.pp, name: short ? 'PP' : 'Power-Punkte' });
+    if (r.crates) out.push({ icon: 'box', amount: r.crates + 'x', name: r.crates === 1 ? 'Kiste' : 'Kisten' });
+    return out;
+  }
+  const rewardIcon = r => (r.crates ? 'box' : r.gems ? 'juwel' : r.pp ? 'powerpoint' : 'coin');
+  const rewardText = r => rewardParts(r).map(p => p.amount + ' ' + p.name).join(' + ');
+
   /* ---------- Lobby ---------- */
   function cycleBrawler(dir) {
     const d = S();
@@ -146,16 +165,15 @@
       KA.Quests.refresh();
       const mapObj = maps().find(m => m.id === d.selectedMap) || null;
       const modeObj = modeDef(d.selectedMode);
+      const total = KA.Save.totalTrophies();
       UI.menuScene('show', { brawlerId: sel, skinId: bd.skin, view: 'lobby' });
 
       const profile = UI.button({ cls: 'profile-btn', label: 'Profil', onTap: () => UI.show('profile') },
         portrait(sel, 'mini'), h('span', { class: 'profile-name', text: d.name }));
-
       const chips = h('div', { class: 'top-chips' },
-        h('button', { class: 'chip-btn', onclick: () => UI.show('road') }, UI.chip('trophy', KA.Save.totalTrophies(), 'chip-trophy')),
+        h('button', { class: 'chip-btn', onclick: () => UI.show('road') }, UI.chip('trophy', total, 'chip-trophy')),
         h('button', { class: 'chip-btn', onclick: () => UI.show('shop') }, UI.chip('coin', d.coins, 'chip-coin')),
         h('button', { class: 'chip-btn', onclick: () => UI.show('shop') }, UI.chip('juwel', d.gems, 'chip-gem')));
-
       const settingsBtn = UI.button({ cls: 'round grey', icon: 'settings', label: 'Einstellungen', onTap: () => UI.show('settings') });
       const top = h('div', { class: 'lobby-top' }, profile, chips, settingsBtn);
 
@@ -164,11 +182,26 @@
         UI.badge(b, n || 0);
         return b;
       };
+
+
+      /* Naechste Pfadbelohnung als Balken: zieht ins naechste Match. Liegt unter der Navigation, nicht ueber der Figur. */
+      const road = KA.Progress.roadState();
+      const next = road.find(s => !s.reached);
+      const ready = KA.Progress.roadClaimable();
+      const prevAt = road.filter(s => s.reached).slice(-1)[0];
+      const from = prevAt ? prevAt.at : 0;
+      const roadBar = h('button', { class: 'lobby-road' + (ready ? ' ready' : ''), onclick: () => UI.show('road') },
+        h('span', { class: 'lr-top' }, UI.icon('road', 'lr-ico'),
+          h('span', { class: 'lr-l', text: ready ? 'Abholen!' : 'Pfad' })),
+        UI.bar(next ? (total - from) / (next.at - from) : 1, 'lr-bar'),
+        h('span', { class: 'lr-reward', text: next ? 'bei ' + fmt(next.at) + ' · ' + rewardText(next.reward) : 'Pfad geschafft!' }));
+
       const nav = h('div', { class: 'lobby-nav' },
         navBtn('shop', 'Shop', 'shop', (KA.Shop.giftAvailable() ? 1 : 0) + (d.shop.crates > 0 ? 1 : 0)),
         navBtn('shield', 'Kämpfer', 'brawlers', 0),
         navBtn('quest', 'Quests', 'quests', KA.Quests.claimable()),
-        navBtn('road', 'Pfad', 'road', KA.Progress.roadClaimable()));
+        navBtn('road', 'Pfad', 'road', KA.Progress.roadClaimable()),
+        roadBar);
 
       const center = h('div', { class: 'lobby-center drag-area' });
       dragRotate(center);
@@ -176,7 +209,7 @@
         UI.button({ cls: 'round small flip', icon: 'chevron', label: 'Vorheriger Kämpfer', onTap: () => cycleBrawler(-1) }),
         h('div', { class: 'plate-info', onclick: () => UI.show('brawler', { id: sel }) },
           h('div', { class: 'plate-name', text: def.name }),
-          h('div', { class: 'plate-sub', text: def.title + ' · Stufe ' + bd.level + ' · ' + rarityOf(sel).name })),
+          h('div', { class: 'plate-sub', text: 'Stufe ' + bd.level + ' · ' + fmt(bd.trophies) + ' Trophäen' })),
         UI.button({ cls: 'round small', icon: 'chevron', label: 'Nächster Kämpfer', onTap: () => cycleBrawler(1) }));
       const hint = h('div', { class: 'lobby-hint', text: 'Ziehen zum Drehen · Namen antippen für Details' });
       center.append(plate, hint);
@@ -187,7 +220,7 @@
           h('div', { class: 'mode-kicker', text: 'Modus wählen' }),
           h('div', { class: 'mode-name', text: modeObj.name }),
           h('div', { class: 'mode-map-name', text: mapObj ? mapObj.name : 'Zufällige Karte' })));
-      const play = UI.button({ cls: 'krawall', text: 'KRAWALL!', sound: 'uiStart', onTap: () => {
+      const play = UI.button({ cls: 'krawall', text: 'KRAWALL!', sound: 'go', onTap: () => {
         if (KA.App && KA.App.startMatch) KA.App.startMatch({ mode: d.selectedMode, mapId: d.selectedMap, brawlerId: sel });
       } });
       const right = h('div', { class: 'lobby-right' }, modeCard, play);
@@ -231,24 +264,27 @@
       const d = S(), ids = KA.BRAWLER_ORDER;
       const owned = ids.filter(id => d.brawlers[id].unlocked).length;
       root.appendChild(UI.frame('Kämpfer', { right: [UI.chip('user', owned + ' / ' + ids.length, 'chip-sm')] }));
-      const grid = h('div', { class: 'scroll-y brawler-grid' }, ids.map(id => {
+      root.appendChild(h('div', { class: 'scroll-y brawler-grid' }, ids.map(id => {
         const bd = d.brawlers[id], def = B(id), rar = rarityOf(id), lock = !bd.unlocked;
-        const need = Math.max(1, KA.Progress.unlockAt(id) - d.stats.matches);
+        const at = KA.Progress.unlockAt(id);
+        const left = Math.max(0, at - d.stats.matches);
         return h('button', {
           class: 'bcard' + (lock ? ' locked' : '') + (id === d.selected ? ' sel' : ''),
           style: { '--rar': rar.color },
           onclick: () => UI.show('brawler', { id })
         },
-          h('div', { class: 'bcard-rar', text: rar.name }),
+          h('span', { class: 'bcard-rar', text: rar.name }),
           portrait(id, 'bcard-img' + (lock ? ' gray' : '')),
-          h('div', { class: 'bcard-name', text: def.name }),
+          h('span', { class: 'bcard-name', text: def.name }),
           lock
-            ? h('div', { class: 'bcard-lock' }, UI.icon('lock'), h('span', { text: 'Frei nach ' + plural(need, 'Match', 'Matches') }))
-            : h('div', { class: 'bcard-meta' },
+            ? h('span', { class: 'bcard-req', text: 'Frei nach ' + plural(at, 'Match', 'Matches') })
+            : h('span', { class: 'bcard-meta' },
               h('span', { class: 'lvl', text: 'Stufe ' + bd.level }),
-              h('span', { class: 'tro' }, UI.icon('trophy', 'mini-ico'), h('span', { text: fmt(bd.trophies) }))));
-      }));
-      root.appendChild(grid);
+              h('span', { class: 'tro' }, UI.icon('trophy', 'mini-ico'), h('span', { text: fmt(bd.trophies) }))),
+          lock ? h('div', { class: 'bcard-prog' }, UI.bar(d.stats.matches / Math.max(1, at), 'bcard-bar'),
+            h('span', { class: 'bcard-left', text: 'noch ' + left }))
+            : null);
+      })));
     }
   });
 
@@ -263,7 +299,7 @@
       const isSel = d.selected === id;
       root.appendChild(UI.frame(def.name, {
         right: [UI.button({ text: isSel ? 'Gewählt' : 'Wählen', icon: isSel ? 'check' : null, cls: 'green', soft: isSel, disabled: isSel || !bd.unlocked, onTap: () => {
-          d.selected = id; KA.Save.save(); UI.sfx('uiReward'); UI.toast(def.name + ' ist dein Kämpfer'); UI.refresh();
+          d.selected = id; KA.Save.save(); UI.sfx('reward'); UI.toast(def.name + ' ist dein Kämpfer'); UI.refresh();
         } })]
       }));
 
@@ -273,13 +309,20 @@
         h('span', { class: 'tag light', style: { background: rar.color }, text: rar.name }),
         h('span', { class: 'tag dark', text: def.role })));
 
-      const stat = (label, v, max, txt) => h('div', { class: 'stat' },
-        h('span', { class: 'stat-l', text: label }), UI.bar(v / max, 'stat-bar'), h('span', { class: 'stat-v', text: txt }));
+      /* Werte: Multi-Treffer als "N x Schaden", Summe fuer die Balken */
+      const dmg = v => Math.round(v * mul);
+      const hits = a => (a.count && a.count > 1 ? a.count + ' x ' + fmt(dmg(a.damage)) : fmt(dmg(a.damage)));
+      const total = a => (a.count || 1) * dmg(a.damage);
+      const reload = def.attack.reload || 1.5;
+      const stat = (label, ratio, txt) => h('div', { class: 'stat' },
+        h('span', { class: 'stat-l', text: label }), UI.bar(ratio, 'stat-bar'), h('span', { class: 'stat-v', text: txt }));
       const stats = h('div', { class: 'panel stats' },
-        stat('Leben', def.hp * mul, 7000, fmt(Math.round(def.hp * mul))),
-        stat('Schaden', def.attack.damage * mul, 1100, fmt(Math.round(def.attack.damage * mul))),
-        stat('Reichweite', def.attack.range, 12, def.attack.range.toFixed(1).replace('.', ',')),
-        stat('Tempo', def.speed, 3.2, def.speed.toFixed(2).replace('.', ',')));
+        stat('Leben', def.hp * mul / 7000, fmt(dmg(def.hp))),
+        stat('Schaden', total(def.attack) / 2200, hits(def.attack)),
+        stat('Super-Schaden', total(def.super) / 4200, hits(def.super)),
+        stat('Reichweite', def.attack.range / 12, dec(def.attack.range) + ' Felder'),
+        stat('Nachladen', KA.util.clamp((3 - reload) / 2.4, 0.05, 1), dec(reload) + ' s'),
+        stat('Tempo', def.speed / 3.2, dec(def.speed)));
 
       const ability = (title, a, lockLevel, cls) => {
         const locked = lockLevel && bd.level < lockLevel;
@@ -303,9 +346,10 @@
         upg.append(
           h('div', { class: 'upg-head' }, h('span', { text: 'Stufe ' + bd.level + ' / ' + KA.MAX_LEVEL }), h('span', { text: 'Power-Punkte ' + fmt(bd.pp) + ' / ' + fmt(cost.pp) })),
           UI.bar(bd.pp / cost.pp, 'upg-bar'),
-          UI.button({ cls: 'green', text: 'Stufe ' + (bd.level + 1) + ' · ' + cost.coins + ' Münzen', disabled: !!short, onTap: () => {
+          UI.button({ cls: 'green' + (short ? ' off' : ''), text: 'Stufe ' + (bd.level + 1) + ' · ' + cost.coins + ' Münzen', onTap: () => {
+            if (short) { UI.sfx('uiError'); UI.toast(short); return; }
             const r = KA.Progress.upgrade(id);
-            if (r.ok) { UI.sfx('uiReward'); UI.toast(def.name + ' ist jetzt Stufe ' + r.level); UI.refresh(); }
+            if (r.ok) { UI.sfx('levelUp'); UI.toast(def.name + ' ist jetzt Stufe ' + r.level); UI.refresh(); }
           } }),
           short ? h('p', { class: 'upg-note', text: short }) : null);
       }
@@ -319,7 +363,7 @@
             UI.confirm('Skin kaufen?', s.name + ' für ' + fmt(KA.Shop.priceOf(id, s.id)) + ' Juwelen', 'Kaufen', () => {
               const r = KA.Shop.buySkin(id, s.id);
               if (r.ok) { UI.sfx('uiBuy'); UI.toast(s.name + ' gekauft'); UI.menuScene('show', { brawlerId: id, skinId: s.id, view: 'detail' }); UI.refresh(); }
-              else if (r.reason === 'gems') UI.toast(notEnough(r.need, 'Juwelen'));
+              else if (r.reason === 'gems') { UI.sfx('uiError'); UI.toast(notEnough(r.need, 'Juwelen')); }
             });
           }
         } },
@@ -397,11 +441,11 @@
   /* Kiste oeffnen: Schuettel-Animation, dann die drei Funde nacheinander */
   function openCrateModal(payment) {
     const d = S();
-    if (payment === 'coins' && d.coins < KA.Shop.CRATE_PRICE.coins) return UI.toast(notEnough(KA.Shop.CRATE_PRICE.coins - d.coins, 'Münzen'));
-    if (payment === 'gems' && d.gems < KA.Shop.CRATE_PRICE.gems) return UI.toast(notEnough(KA.Shop.CRATE_PRICE.gems - d.gems, 'Juwelen'));
+    if (payment === 'coins' && d.coins < KA.Shop.CRATE_PRICE.coins) { UI.sfx('uiError'); return UI.toast(notEnough(KA.Shop.CRATE_PRICE.coins - d.coins, 'Münzen')); }
+    if (payment === 'gems' && d.gems < KA.Shop.CRATE_PRICE.gems) { UI.sfx('uiError'); return UI.toast(notEnough(KA.Shop.CRATE_PRICE.gems - d.gems, 'Juwelen')); }
     const draws = KA.Shop.openCrate(payment);
-    if (!draws) return UI.toast('Keine Kiste im Vorrat');
-    UI.sfx('uiOpen');
+    if (!draws) { UI.sfx('uiError'); return UI.toast('Keine Kiste im Vorrat'); }
+    UI.sfx('boxOpen');
     const chest = h('div', { class: 'crate-chest shake', html: KA.Icons.svg('box') });
     const cards = h('div', { class: 'crate-cards' });
     const actions = h('div', { class: 'dialog-btns' });
@@ -418,7 +462,7 @@
         const t = drawText(x);
         cards.appendChild(h('div', { class: 'draw kind-' + x.kind }, UI.icon(t.icon, 'draw-ico'),
           h('div', { class: 'draw-txt' }, h('b', { text: t.title }), t.sub ? h('span', { text: t.sub }) : null)));
-        UI.sfx('uiReward');
+        UI.sfx('reward');
         UI.vibrate(10);
       }, 900 + i * 420);
     });
@@ -447,7 +491,7 @@
         h('div', { class: 'gift-txt' }, h('b', { text: 'Tagesgeschenk' }),
           h('span', { text: gift ? 'Eine Krawallkiste gratis.' : 'Morgen gibt es das nächste. Noch ' + timeToMidnight() + '.' })),
         UI.button({ text: gift ? 'Abholen' : 'Abgeholt', cls: gift ? 'green' : 'grey off', disabled: !gift, onTap: () => {
-          if (KA.Shop.claimGift()) { UI.sfx('uiReward'); UI.toast('Kiste im Vorrat'); UI.refresh(); }
+          if (KA.Shop.claimGift()) { UI.sfx('reward'); UI.toast('Kiste im Vorrat'); UI.refresh(); }
         } })));
 
       /* Krawallkiste */
@@ -485,7 +529,7 @@
     UI.confirm('Skin kaufen?', o.name + ' für ' + fmt(o.price) + ' Juwelen', 'Kaufen', () => {
       const r = KA.Shop.buySkin(o.brawlerId, o.skinId);
       if (r.ok) { UI.sfx('uiBuy'); UI.toast(o.name + ' gekauft'); UI.refresh(); }
-      else if (r.reason === 'gems') UI.toast(notEnough(r.need, 'Juwelen'));
+      else if (r.reason === 'gems') { UI.sfx('uiError'); UI.toast(notEnough(r.need, 'Juwelen')); }
     });
   }
 
@@ -512,46 +556,75 @@
   }
 
   /* ---------- Trophaenpfad ---------- */
+  /* Alle abholbaren Stufen auf einmal. Die Summe steht in der Meldung. */
+  function claimRoadList(list) {
+    const sum = { coins: 0, gems: 0, pp: 0, crates: 0 };
+    list.forEach(s => {
+      const r = KA.Progress.claimRoad(s.n);
+      if (r) Object.keys(sum).forEach(k => { sum[k] += r[k] || 0; });
+    });
+    UI.sfx('reward');
+    UI.toast('Abgeholt: ' + rewardText(sum));
+    UI.refresh();
+  }
+
   UI.register('road', {
     title: 'Pfad',
     render(root) {
       const st = KA.Progress.roadState(), total = KA.Save.totalTrophies();
       const next = st.find(s => !s.reached);
-      const pick = st.find(s => s.reached && !s.claimed) || next || st[st.length - 1];
-      root.appendChild(UI.frame('Trophäenpfad', { right: [UI.chip('trophy', total, 'chip-sm')] }));
+      const ready = st.filter(s => s.reached && !s.claimed);
+      const cur = ready[0] || next || st[st.length - 1];
+      const prev = st.filter(s => s.reached).slice(-1)[0];
+      const from = prev ? prev.at : 0;
+      root.appendChild(UI.frame('Trophäenpfad', {
+        right: [
+          ready.length ? UI.button({ text: 'Alles abholen (' + ready.length + ')', cls: 'green primary', onTap: () => claimRoadList(ready) }) : null,
+          UI.chip('trophy', total, 'chip-sm')]
+      }));
       root.appendChild(h('div', { class: 'road-info' },
-        h('span', { text: next ? 'Nächste Stufe bei ' + fmt(next.at) + ' Trophäen' : 'Alle Stufen erreicht!' }),
-        UI.bar(next ? total / next.at : 1, 'road-bar')));
+        h('span', { class: 'road-info-t', text: next ? 'Nächste Stufe bei ' + fmt(next.at) + ' · noch ' + fmt(next.at - total) : 'Alle Stufen erreicht!' }),
+        UI.bar(next ? (total - from) / (next.at - from) : 1, 'road-bar')));
 
-      const spacing = 15, W = st.length * spacing + 12, H = 60;
-      const pos = i => ({ x: 8 + i * spacing, y: 30 + 13 * Math.sin(i * 0.8) });
+      /* Pfad oben, Belohnungskarten unten: jede Stufe zeigt Menge und Name */
+      const spacing = 17, n = st.length, W = n * spacing + 14, H = 76, CARD_Y = 42;
+      const x = i => 10 + i * spacing;
+      const y = i => 20 + 9 * Math.sin(i * 0.8);
       const track = h('div', { class: 'scroll-x road-track' });
       const inner = h('div', { class: 'road-inner', style: { width: `calc(var(--u) * ${W})`, height: `calc(var(--u) * ${H})` } });
-      const pts = st.map((_, i) => pos(i));
-      const d = pts.map((p, i) => (i ? 'L' : 'M') + p.x.toFixed(2) + ' ' + p.y.toFixed(2)).join(' ');
+      const d = st.map((_, i) => (i ? 'L' : 'M') + x(i).toFixed(2) + ' ' + y(i).toFixed(2)).join(' ');
       inner.innerHTML = `<svg class="road-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${d}" class="road-line-d"/><path d="${d}" class="road-line"/></svg>`;
 
       st.forEach((s, i) => {
-        const p = pos(i);
-        const icon = s.reward.crates ? 'box' : s.reward.gems ? 'juwel' : s.reward.pp ? 'powerpoint' : 'coin';
+        const px = x(i), py = y(i);
+        const icon = rewardIcon(s.reward);
+        const claim = () => {
+          if (!s.reached) return UI.toast('Noch ' + fmt(s.at - total) + ' Trophäen bis zu dieser Stufe');
+          claimRoadList([s]);
+        };
         const node = h('button', {
-          class: 'road-node ' + (s.claimed ? 'claimed' : s.reached ? 'reached' : 'locked') + (s === pick ? ' cur' : ''),
-          style: { left: `calc(var(--u) * ${(p.x - 4.5).toFixed(2)})`, top: `calc(var(--u) * ${(p.y - 4.5).toFixed(2)})` },
-          onclick: () => {
-            if (s.claimed) return UI.toast('Stufe ' + s.n + ' ist schon abgeholt');
-            if (!s.reached) return UI.toast('Noch ' + fmt(s.at - total) + ' Trophäen bis zu dieser Stufe');
-            const r = KA.Progress.claimRoad(s.n);
-            if (r) { UI.sfx('uiReward'); UI.toast('Stufe ' + s.n + ' abgeholt'); UI.refresh(); }
-          }
+          class: 'road-node ' + (s.claimed ? 'claimed' : s.reached ? 'reached' : 'locked') + (s === cur ? ' cur' : ''),
+          style: { left: `calc(var(--u) * ${(px - 4.5).toFixed(2)})`, top: `calc(var(--u) * ${(py - 4.5).toFixed(2)})` },
+          onclick: () => (s.claimed ? UI.toast('Stufe ' + s.n + ' ist schon abgeholt') : claim())
         }, UI.icon(s.claimed ? 'check' : icon, 'node-ico'));
-        const label = h('span', { class: 'road-label', style: { left: `calc(var(--u) * ${(p.x - 6).toFixed(2)})`, top: `calc(var(--u) * ${(p.y + 6).toFixed(2)})` }, text: fmt(s.at) });
-        inner.append(node, label);
+        const label = h('span', { class: 'road-label', style: { left: `calc(var(--u) * ${(px - 6).toFixed(2)})`, top: `calc(var(--u) * ${(py - 10).toFixed(2)})` }, text: fmt(s.at) });
+        const card = h('div', {
+          class: 'rcard ' + (s.claimed ? 'claimed' : s.reached ? 'reached' : 'locked') + (s === cur ? ' cur' : ''),
+          style: { left: `calc(var(--u) * ${(px - 7).toFixed(2)})`, top: `calc(var(--u) * ${CARD_Y})` }
+        },
+          h('span', { class: 'rc-step', text: 'Stufe ' + s.n }),
+          UI.icon(icon, 'rc-ico'),
+          h('div', { class: 'rc-lines' }, rewardParts(s.reward, true).map(p => h('div', { class: 'rc-line' }, h('b', { text: p.amount }), h('span', { text: p.name })))),
+          s.claimed ? UI.icon('check', 'rc-check')
+            : s.reached ? UI.button({ text: 'Abholen', cls: 'green primary rc-btn', onTap: claim })
+              : h('span', { class: 'rc-need', text: 'ab ' + fmt(s.at) }));
+        inner.append(node, label, card);
       });
       track.appendChild(inner);
       root.appendChild(track);
       requestAnimationFrame(() => {
-        const idx = pick ? pick.n - 1 : 0;
-        track.scrollLeft = Math.max(0, (pts[idx].x - 22) * KA.viewport.u);
+        const idx = cur ? cur.n - 1 : 0;
+        track.scrollLeft = Math.max(0, (x(idx) - 22) * KA.viewport.u);
       });
     }
   });
@@ -568,7 +641,7 @@
         q.claimed ? h('span', { class: 'tag green', text: 'Abgeholt' })
           : done ? UI.button({ text: 'Abholen', cls: 'green primary', onTap: () => {
             const r = KA.Quests.claim(q.uid);
-            if (r) { UI.sfx('uiReward'); UI.toast('Belohnung abgeholt'); UI.refresh(); }
+            if (r) { UI.sfx('reward'); UI.toast('Belohnung abgeholt'); UI.refresh(); }
           } })
             : null));
   }
@@ -602,7 +675,7 @@
             h('div', { class: 'name-row' }, input,
               UI.button({ text: 'Speichern', cls: 'green', onTap: () => {
                 d.name = (input.value || '').trim().slice(0, 14) || 'Spieler';
-                KA.Save.save(); UI.sfx('uiReward'); UI.toast('Name gespeichert'); UI.refresh();
+                KA.Save.save(); UI.sfx('reward'); UI.toast('Name gespeichert'); UI.refresh();
               } })))),
         h('div', { class: 'panel pstats' },
           stat('Gesamt-Trophäen', fmt(KA.Save.totalTrophies())),
@@ -683,43 +756,59 @@
       const tone = win || (s.showdown && s.rank <= 3) ? 'win' : draw ? 'draw' : 'lose';
       root.classList.add('result', 'tone-' + tone);
       const skin = d.brawlers[s.brawlerId] ? d.brawlers[s.brawlerId].skin : 'default';
-      UI.menuScene('show', { brawlerId: s.brawlerId, skinId: skin, view: 'detail' });
-      if (win) UI.menuScene('celebrate');
+      const showOwn = () => { UI.menuScene('show', { brawlerId: s.brawlerId, skinId: skin, view: 'detail' }); if (win) UI.menuScene('celebrate'); };
+      showOwn();
+      /* Zeitversetzte Schritte laufen nur, solange dieser Bildschirm offen ist */
+      const later = (ms, fn) => setTimeout(() => { if (root.isConnected) fn(); }, ms);
 
       const figure = h('div', { class: 'result-figure drag-area' });
       dragRotate(figure);
 
-      const sign = s.trophiesDelta > 0 ? '+' : '';
-      const reward = (ico, el, label, cls) => h('div', { class: 'rw ' + (cls || '') }, UI.icon(ico, 'rw-ico'), el, h('span', { class: 'rw-l', text: label }));
-      const trophyTxt = h('b', { class: 'rw-v', text: '0' });
-      const coinEl = h('b', { class: 'rw-v', text: '0' });
-      const ppEl = h('b', { class: 'rw-v', text: '0' });
-      const rewards = h('div', { class: 'rewards-grid' },
-        reward('trophy', trophyTxt, 'Trophäen ' + B(s.brawlerId).name, s.trophiesDelta >= 0 ? 'good' : 'bad'),
-        reward('coin', coinEl, 'Münzen'),
-        reward('powerpoint', ppEl, 'Power-Punkte'),
-        s.gems ? reward('juwel', h('b', { class: 'rw-v', text: '+' + s.gems }), 'Juwelen') : null);
-      setTimeout(() => {
-        countUp(trophyTxt, 0, Math.abs(s.trophiesDelta), 900, x => (s.trophiesDelta < 0 ? '-' : sign) + x);
-        countUp(coinEl, 0, s.coins, 900, x => '+' + fmt(x));
-        countUp(ppEl, 0, s.powerPoints, 900, x => '+' + fmt(x));
-      }, 250);
+      /* Belohnungen erscheinen nacheinander: Pop-in, Zaehlen, Zaehlton bei Muenzen */
+      const delta = s.trophiesDelta;
+      const trophyV = h('b', { class: 'rw-v', text: '0' });
+      const coinV = h('b', { class: 'rw-v', text: '0' });
+      const ppV = h('b', { class: 'rw-v', text: '0' });
+      const gemV = h('b', { class: 'rw-v', text: '0' });
+      const cell = (ico, v, label, cls) => h('div', { class: 'rw ' + (cls || '') }, UI.icon(ico, 'rw-ico'), v, h('span', { class: 'rw-l', text: label }));
+      const cells = [
+        { el: cell('trophy', trophyV, 'Trophäen ' + B(s.brawlerId).name, delta >= 0 ? 'good' : 'bad'), v: trophyV, to: Math.abs(delta), render: x => (delta < 0 ? '-' : '+') + x },
+        { el: cell('coin', coinV, 'Münzen'), v: coinV, to: s.coins, render: x => '+' + fmt(x), tick: true },
+        { el: cell('powerpoint', ppV, 'Power-Punkte'), v: ppV, to: s.powerPoints, render: x => '+' + fmt(x) }
+      ];
+      if (s.gems) cells.push({ el: cell('juwel', gemV, 'Juwelen'), v: gemV, to: s.gems, render: x => '+' + x });
+      const rewards = h('div', { class: 'rewards-grid' }, cells.map(c => c.el));
+      cells.forEach((c, i) => {
+        later(260 + i * 340, () => {
+          c.el.classList.add('in');
+          UI.sfx('reward');
+          countUp(c.v, 0, c.to, 620, c.render, c.tick ? () => UI.sfx('coin') : null);
+        });
+      });
+
+      /* Quests: Balken waechst, Werte kompakt */
+      const qStart = 260 + cells.length * 340 + 200;
+      const qRows = (s.quests || []).map((q, i) => {
+        const bar = UI.bar(q.before / q.target, 'rq-bar');
+        const val = h('span', { class: 'rq-p', text: compact(q.before) + ' / ' + compact(q.target) });
+        const row = h('div', { class: 'rq' + (q.done ? ' done' : '') }, h('span', { class: 'rq-t', text: q.title }), bar, val);
+        later(qStart + i * 280, () => {
+          row.classList.add('in');
+          later(90, () => { bar.firstChild.style.width = Math.min(100, q.after / q.target * 100).toFixed(1) + '%'; val.textContent = compact(q.after) + ' / ' + compact(q.target); });
+        });
+        return row;
+      });
+      const quests = qRows.length ? h('div', { class: 'rquests' }, qRows) : null;
 
       const players = h('div', { class: 'scroll-y team' }, (s.players || []).map(p => h('div', { class: 'trow' + (p.isLocal ? ' me' : '') + (p.team === 1 ? ' foe' : '') },
         s.showdown ? h('span', { class: 'trank', text: '#' + (p.rank || '–') }) : h('span', { class: 'tdot', style: { background: KA.TEAM_COLORS[p.team === 1 ? 1 : 0] } }),
         h('span', { class: 'tname', text: p.name }),
         h('span', { class: 'tbr', text: B(p.brawlerId) ? B(p.brawlerId).name : '' }),
         h('span', { class: 'tk', text: fmt(p.stats.kills) + ' K' }),
-        h('span', { class: 'tdmg', text: fmt(p.stats.damage) }),
+        h('span', { class: 'tdmg', text: compact(p.stats.damage) }),
         p.isMvp ? h('span', { class: 'tag gold', text: 'MVP' }) : null)));
 
-      const quests = (s.quests || []).length ? h('div', { class: 'rquests' }, s.quests.map(q => h('div', { class: 'rq' + (q.done ? ' done' : '') },
-        h('span', { class: 'rq-t', text: q.title }), UI.bar(q.after / q.target, 'rq-bar'),
-        h('span', { class: 'rq-p', text: q.after + ' / ' + q.target })))) : null;
-
       const notes = [];
-      if (s.unlocked && s.unlocked.length) notes.push(h('div', { class: 'note gold' }, UI.icon('crown', 'mini-ico'), h('span', { text: 'Neu frei: ' + s.unlocked.map(id => B(id).name).join(', ') })));
-      if (s.roadNew && s.roadNew.length) notes.push(h('div', { class: 'note' }, UI.icon('road', 'mini-ico'), h('span', { text: 'Trophäenpfad: Stufe ' + s.roadNew.join(', ') + ' bereit' })));
       if (s.isMvp) notes.push(h('div', { class: 'note gold' }, UI.icon('star', 'mini-ico'), h('span', { text: 'MVP dieses Matches' })));
 
       const again = UI.button({ text: 'Nochmal', icon: 'refresh', cls: 'green', onTap: () => {
@@ -733,6 +822,44 @@
         h('h3', { class: 'sec', text: 'Team' }), players,
         h('div', { class: 'result-btns' }, again, next));
       root.appendChild(h('div', { class: 'result-body' }, figure, panel));
+
+      /* Grosse Momente: neuer Kaempfer mit eigener Figur, neue Pfadstufe. Nacheinander, antippbar. */
+      const moments = [];
+      (s.unlocked || []).forEach(id => moments.push({ kind: 'brawler', id }));
+      (s.roadNew || []).forEach(n => moments.push({ kind: 'road', n }));
+      const showMoment = idx => {
+        if (idx >= moments.length) { showOwn(); return; }
+        const m = moments[idx];
+        let box;
+        let closed = false;
+        const close = () => { if (closed) return; closed = true; if (box && box.isConnected) box.remove(); later(260, () => showMoment(idx + 1)); };
+        if (m.kind === 'brawler') {
+          const b = B(m.id), rar = rarityOf(m.id);
+          UI.menuScene('show', { brawlerId: m.id, skinId: 'default', view: 'detail' });
+          UI.menuScene('celebrate');
+          UI.sfx('levelUp');
+          box = h('div', { class: 'moment', onclick: close },
+            h('div', { class: 'moment-card', style: { '--rar': rar.color } },
+              h('div', { class: 'moment-kicker', text: 'Neuer Kämpfer!' }),
+              h('div', { class: 'moment-name', text: b.name }),
+              h('div', { class: 'moment-sub', text: b.title + ' · ' + rar.name }),
+              h('p', { class: 'moment-desc', text: b.desc }),
+              UI.button({ text: 'Super!', cls: 'green primary', onTap: close })));
+        } else {
+          const st = KA.Progress.ROAD.find(r => r.n === m.n);
+          UI.menuScene('celebrate');
+          UI.sfx('levelUp');
+          box = h('div', { class: 'moment', onclick: close },
+            h('div', { class: 'moment-card road' },
+              h('div', { class: 'moment-kicker', text: 'Trophäenpfad' }),
+              h('div', { class: 'moment-name', text: 'Stufe ' + m.n }),
+              h('div', { class: 'moment-sub', text: 'Belohnung zum Abholen: ' + rewardText(st.reward) }),
+              UI.button({ text: 'Super!', cls: 'green primary', onTap: close })));
+        }
+        root.appendChild(box);
+        later(3800, close);
+      };
+      if (moments.length) later(qStart + qRows.length * 280 + 500, () => showMoment(0));
     }
   });
 })();

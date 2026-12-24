@@ -117,8 +117,8 @@
       const st = sim.modeState;
       const own = M.alive(sim, local.team), foe = M.alive(sim, 1 - local.team);
       return {
-        left: { icon: 'crown', value: st.wins[local.team], color: KA.TEAM_COLORS[0], sub: 'Siege' },
-        right: { icon: 'crown', value: st.wins[1 - local.team], color: KA.TEAM_COLORS[1], sub: 'Gegner' },
+        left: { icon: 'crown', value: st.wins[local.team], color: KA.TEAM_COLORS[0], sub: 'Siege', seg: { n: 2, value: st.wins[local.team] } },
+        right: { icon: 'crown', value: st.wins[1 - local.team], color: KA.TEAM_COLORS[1], sub: 'Gegner', seg: { n: 2, value: st.wins[1 - local.team] } },
         center: { text: 'Runde ' + st.round, sub: 'Ihr ' + own + ' : ' + foe + ' Gegner' },
         progress: null
       };

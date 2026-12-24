@@ -237,6 +237,7 @@
   function setHud(show) {
     const hud = document.getElementById('hud');
     if (hud) hud.style.display = show ? '' : 'none';
+    document.querySelectorAll('.hud-pauseroot').forEach(e => { e.style.display = show ? '' : 'none'; });
   }
 
   function pushHistory() {

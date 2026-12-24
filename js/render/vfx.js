@@ -195,7 +195,8 @@
       fragmentShader: SPRITE_FS,
       transparent: true,
       depthWrite: false,
-      blending: opt.additive ? THREE.AdditiveBlending : THREE.NormalBlending
+      blending: opt.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      side: THREE.DoubleSide
     });
     const mesh = new THREE.InstancedMesh(geo, mat, cap);
     mesh.frustumCulled = false;
@@ -347,7 +348,7 @@
     const zgeo = new THREE.PlaneGeometry(1, 1);
     zgeo.setAttribute('aZ', new THREE.InstancedBufferAttribute(new Float32Array(12 * 4), 4));
     state.zones = new THREE.InstancedMesh(zgeo, new THREE.ShaderMaterial({
-      uniforms: { uTime: state.uTimeZone }, vertexShader: ZONE_VS, fragmentShader: ZONE_FS,
+      uniforms: { uTime: state.uTimeZone }, vertexShader: ZONE_VS, fragmentShader: ZONE_FS, side: THREE.DoubleSide,
       transparent: true, depthWrite: false
     }), 12);
     state.zones.frustumCulled = false;
@@ -572,10 +573,12 @@
     const geo = new THREE.PlaneGeometry(1, 1);
     const aA = new THREE.InstancedBufferAttribute(new Float32Array(RING_CAP), 1);
     geo.setAttribute('aA', aA);
-    const mat = new THREE.ShaderMaterial({ vertexShader: RING_VS, fragmentShader: RING_FS, transparent: true, depthWrite: false });
+    /* DoubleSide: die Flaeche liegt in XZ, die Dreieckswindung zeigt dort nach unten */
+    const mat = new THREE.ShaderMaterial({ vertexShader: RING_VS, fragmentShader: RING_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const im = new THREE.InstancedMesh(geo, mat, RING_CAP);
     im.frustumCulled = false;
     im.renderOrder = 5;
+    im.name = 'vfx_rings';
     im.setColorAt(0, new THREE.Color(1, 1, 1));
     for (let i = 0; i < RING_CAP; i++) { im.setMatrixAt(i, IDENT); im.setColorAt(i, new THREE.Color(1, 1, 1)); }
     im.count = 0;
@@ -585,8 +588,8 @@
     const tri = new Float32Array([0.5, 0, 0, -0.22, 0, 0.3, -0.22, 0, -0.3]);
     const tg = new THREE.BufferGeometry();
     tg.setAttribute('position', new THREE.BufferAttribute(tri, 3));
-    const fill = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0xffffff, depthWrite: false, transparent: true }));
-    const edge = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0x1a0c2a, depthWrite: false, transparent: true }));
+    const fill = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0xffffff, depthWrite: false, transparent: true, side: THREE.DoubleSide }));
+    const edge = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0x1a0c2a, depthWrite: false, transparent: true, side: THREE.DoubleSide }));
     edge.scale.set(1.35, 1, 1.35); edge.position.set(-0.04, -0.01, 0);
     fill.renderOrder = 7; edge.renderOrder = 6;
     const arrow = new THREE.Group();

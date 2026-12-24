@@ -10,6 +10,8 @@
   const lerp = KA.util.lerp, clamp = KA.util.clamp, smooth = KA.util.smooth;
   const CAM = { fov: 26, pitch: 58 * Math.PI / 180, viewW: 20.5 };
   const RING = { own: '#4be36a', team: '#2f9bff', enemy: '#ff4b4b' };
+  /* Ueberstand der Kamera ueber den Kartenrand in Kacheln (Messung siehe Bericht) */
+  const CAM_OVER = { side: 5.3, bottom: 4, top: 2.5 };
 
   const state = {
     ready: false, scene: null, camera: null, sun: null, hemi: null,
@@ -277,7 +279,7 @@
       const rc = (u.slowT || 0) > 0 ? '#9fe9ff' : ringColor(rec);
       KA.VFX.ringAdd(x, y, 1.6, rc, u.alive ? 1 : 0.5);
       KA.VFX.decal(x, y, 1.26, '#000000', 0.38, 'soft');
-      if (u.isLocal && u.alive && aimOn) {
+      if (u.isLocal && u.alive) {
         const a = u.aimAngle || 0;
         KA.VFX.arrowShow(true, x + Math.cos(a) * 1.0, y + Math.sin(a) * 1.0, a, RING.own);
       }
@@ -300,15 +302,17 @@
       dx += (local.mx || 0) * 1.5; dy += (local.my || 0) * 1.5;
       if (aim && aim.type !== 'gadget') { const d = Math.hypot(aim.dx, aim.dy) || 1; dx += aim.dx / d * (aim.mag == null ? 1 : aim.mag) * 2.2; dy += aim.dy / d * (aim.mag == null ? 1 : aim.mag) * 2.2; }
     }
-    /* Ziel leicht nach rechts unten verschoben: die eigene Figur steht oben links, frei von den Knoepfen */
-    let tx = lx + dx + 2.4, ty = ly + dy + 1.8;
+    /* Mitte des Bildes leicht unter der Bildmitte (52 %), der Spieler steht im Normalfall in der Mitte */
+    let tx = lx + dx, ty = ly + dy - 0.3;
     /* Kartenrand: Blickfeld bleibt im Feld, bei kleiner Karte zentriert */
     const w = sim.map.w, h = sim.map.h;
     const halfW = CAM.viewW / 2;
     const halfH = (camDistance() * Math.tan(CAM.fov * Math.PI / 360)) / Math.sin(CAM.pitch);
-    /* Ueber den Kartenrand hinaus: seitlich ca. 3, unten ca. 4, oben ca. 2 Kacheln sichtbar */
-    tx = w <= 2 * halfW ? w / 2 : clamp(tx, halfW - 3, w - halfW + 3);
-    ty = h <= 2 * halfH ? h / 2 : clamp(ty, halfH - 2, h - halfH + 4);
+    /* Ueber den Kartenrand hinaus (Kacheln): seitlich CAM_OVER.side, unten CAM_OVER.bottom, oben CAM_OVER.top */
+    /* Unten skaliert der Ueberstand mit der Sichtbarkeit (hohes Format sieht mehr Boden), damit der Spieler am Rand hoechstens bei ca. 62 % steht */
+    const bottomOver = Math.max(CAM_OVER.bottom, 0.76 * halfH);
+    tx = w <= 2 * halfW ? w / 2 : clamp(tx, halfW - CAM_OVER.side, w - halfW + CAM_OVER.side);
+    ty = h <= 2 * halfH ? h / 2 : clamp(ty, halfH - CAM_OVER.top, h - halfH + bottomOver);
     const k = 1 - Math.exp(-dt * 7);
     cam.x += (tx - cam.x) * k;
     cam.y += (ty - cam.y) * k;

@@ -284,6 +284,19 @@
     return P.c;
   }
 
+  /* Eis-Gebuesch: tuerkis mit weissen Schneespitzen */
+  function genBushIce() {
+    const S = 256, P = painter(S, S, 13200), g = P.g, r = P.r;
+    const gr = g.createLinearGradient(0, 0, 0, S);
+    gr.addColorStop(0, rgba([236, 255, 252], 1));
+    gr.addColorStop(0.5, rgba([110, 226, 214], 1));
+    gr.addColorStop(1, rgba([34, 128, 140], 1));
+    g.fillStyle = gr; g.fillRect(0, 0, S, S);
+    for (let k = 0; k < 60; k++) P.blob(r.range(0, S), r.range(0, S), r.range(12, 26), r.pick([[255, 255, 255], [60, 170, 170], [150, 240, 230]]), 0.5);
+    for (let k = 0; k < 150; k++) P.dot(r.range(0, S), r.range(0, S), r.range(2.5, 6), r.pick([[255, 255, 255], [40, 140, 150], [200, 250, 245]]), 0.7);
+    return P.c;
+  }
+
   /* Netz fuer Tore: weisse Maschen auf transparentem Grund (Farbe kommt vom Material) */
   function genNet() {
     const S = 128, c = makeCanvas(S, S), g = c.getContext('2d');
@@ -469,6 +482,7 @@
     steps.push(() => put('crate', genCrate()));
     steps.push(() => put('bush', genBush2()));
     steps.push(() => put('net', genNet()));
+    steps.push(() => put('bushIce', genBushIce()));
     steps.push(() => put('water', genWater()));
     steps.push(() => put('ball', genBall()));
     ['goal0', 'goal1', 'safe', 'mine', 'spawn', 'zone'].forEach(k => steps.push(() => put('mark_' + k, genMark(k))));

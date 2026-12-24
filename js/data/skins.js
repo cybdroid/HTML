@@ -16,7 +16,7 @@
   KA.SKINS = {
     vega: [
       skin('default', 'Sternenjägerin', 0,
-        { skin: '#f5c39a', skin2: '#e8a77c', main: '#7a4dff', accent: '#ffcf3a', hair: '#2b1450', dark: '#1d1033', glow: '#ffe27a', metal: '#c9d3e6' },
+        { skin: '#f5c39a', skin2: '#e8a77c', main: '#7a4dff', accent: '#ffcf3a', hair: '#5a2d9c', dark: '#1d1033', glow: '#ffe27a', metal: '#c9d3e6' },
         { hat: 'stern', cape: true, weapon: 'default' }),
       skin('nachtstern', 'Nachtstern', 150,
         { skin: '#e9b48e', skin2: '#d89a72', main: '#1f2a6b', accent: '#7ee8ff', hair: '#0b0f2e', dark: '#0a0f24', glow: '#8ff3ff', metal: '#7f8fb8' },

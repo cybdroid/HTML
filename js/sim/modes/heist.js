@@ -62,8 +62,8 @@
     hud(sim, local) {
       const own = Math.round(pct(sim, local.team) * 100), foe = Math.round(pct(sim, 1 - local.team) * 100);
       return {
-        left: { icon: 'safe', value: own + ' %', color: KA.TEAM_COLORS[0], sub: 'Euer Tresor' },
-        right: { icon: 'safe', value: foe + ' %', color: KA.TEAM_COLORS[1], sub: 'Gegner' },
+        left: { icon: 'safe', value: own + ' %', color: KA.TEAM_COLORS[0], sub: 'Euer Tresor', seg: { n: 10, value: Math.round(own / 10) } },
+        right: { icon: 'safe', value: foe + ' %', color: KA.TEAM_COLORS[1], sub: 'Gegner', seg: { n: 10, value: Math.round(foe / 10) } },
         center: { text: 'Knackt den Tresor!', sub: 'Mehr Rest gewinnt' },
         progress: null
       };

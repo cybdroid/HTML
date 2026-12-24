@@ -187,8 +187,8 @@
     hud(sim, local) {
       const st = sim.modeState;
       return {
-        left: { icon: 'ball', value: st.goals[local.team], color: KA.TEAM_COLORS[0], sub: 'Tore' },
-        right: { icon: 'ball', value: st.goals[1 - local.team], color: KA.TEAM_COLORS[1], sub: 'Tore' },
+        left: { icon: 'ball', value: st.goals[local.team], color: KA.TEAM_COLORS[0], sub: 'Tore', seg: { n: GOALS_TO_WIN, value: st.goals[local.team] } },
+        right: { icon: 'ball', value: st.goals[1 - local.team], color: KA.TEAM_COLORS[1], sub: 'Tore', seg: { n: GOALS_TO_WIN, value: st.goals[1 - local.team] } },
         center: st.ot ? { text: 'Golden Goal', sub: 'Erstes Tor gewinnt' } : { text: 'Ball ins Tor!', sub: 'Ziel: ' + GOALS_TO_WIN + ' Tore' },
         progress: null
       };

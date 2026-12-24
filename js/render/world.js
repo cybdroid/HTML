@@ -413,7 +413,7 @@
     if (tiles.bush.length) {
       const base = bushGeometry();
       ownGeo.push(base);
-      const bmat = new THREE.MeshToonMaterial({ map: KA.Textures.get('bush'), vertexColors: true, gradientMap: KA.Gfx.toonGradient, transparent: true, color: new THREE.Color(dec.bush) });
+      const bmat = new THREE.MeshToonMaterial({ map: KA.Textures.get(theme === 'ice' ? 'bushIce' : 'bush'), vertexColors: true, gradientMap: KA.Gfx.toonGradient, transparent: true, color: new THREE.Color(dec.bush) });
       bmat.onBeforeCompile = sh => {
         sh.uniforms.uTime = uTime;
         sh.vertexShader = sh.vertexShader
@@ -733,6 +733,7 @@
         }
         rec.obj.visible = !!s.alive;
         rec.obj.position.set(s.x, 0, s.y);
+        if (rec.kind === 'mine') rec.obj.scale.setScalar(1 + 0.05 * Math.sin(time * 2.6 + (s.id | 0)));
         if (rec.turret) rec.turret.update(dt, { facing: s.facing || 0, firing: !!s.boostT });
       }
       boxes.count = nb;
@@ -753,6 +754,18 @@
         const trim = new THREE.Mesh(sg('safeTrim', () => roundedBox(1.06, 0.1, 0.88, 0.04, 1).translate(0, 0.75, 0)), KA.Gfx.toon('#ffd23a', { emissive: '#8a5a00', emissiveIntensity: 0.4 }));
         const lock = new THREE.Mesh(sg('safeLock', () => new THREE.SphereGeometry(0.12, 8, 6).translate(0, 0.62, 0.44)), KA.Gfx.toon('#ffe27a', { emissive: '#ffb020', emissiveIntensity: 0.6 }));
         obj.add(body, trim, lock);
+      } else if (s.kind === 'mine') {
+        /* Kristallmine einer Teamseite: Basis in Teamfarbe, violette Kristalle, groesser und imposanter */
+        const base = new THREE.Mesh(sg('mineBase2', () => new THREE.DodecahedronGeometry(0.6, 0).scale(1.3, 0.6, 1.3).translate(0, 0.25, 0)), KA.Gfx.toon(col));
+        obj.add(base);
+        const cm = KA.Gfx.toon('#c04bff', { emissive: '#8a1fd0', emissiveIntensity: 0.8 });
+        [[0, 0, 1.0, 1.15], [0.42, -0.24, 0.8, 0.95], [-0.4, 0.22, 0.74, 0.9], [0.14, 0.42, 0.62, 0.72], [-0.12, -0.42, 0.6, 0.7]].forEach(c => {
+          const cr = new THREE.Mesh(geoCrystal(), cm);
+          cr.position.set(c[0], 0.5 + c[2] * 0.25, c[1]);
+          cr.scale.setScalar(c[3]);
+          cr.rotation.y = c[0] * 3;
+          obj.add(cr);
+        });
       } else {
         const cube = new THREE.Mesh(geoCrate(), KA.Gfx.toon(col));
         cube.position.y = 0.3;

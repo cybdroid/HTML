@@ -205,8 +205,9 @@
   function stepProjectiles(sim, dt) {
     const list = sim.projectiles;
     const map = sim.map;
-    for (let i = 0; i < list.length; i++) {
-      const p = list[i];
+    const n = list.length, rev = !!sim._rev;   // Richtung wechselt pro Tick (reihenfolgeneutral)
+    for (let idx = 0; idx < n; idx++) {
+      const p = list[rev ? n - 1 - idx : idx];
       if (p.dead) continue;
       p.px = p.x; p.py = p.y;
       const full = Math.hypot(p.vx, p.vy) * dt;

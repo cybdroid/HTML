@@ -286,177 +286,150 @@
     return s;
   };
 
-  /* ---------- Gesichter: je Kaempfer ein Atlas (4 x 2 Zellen a 128 px) ---------- */
-  const INK = '#16081f';
-  const CELL = 128;
+  /* ---------- Gesichter: je Kaempfer ein Atlas. Gesicht = Kugelausschnitt auf dem Kopf (130 x 95 Grad) ---------- */
+  const CW = 256, CH = 210;                  // Zellengroesse in px (Seitenverhaeltnis = Ausschnitt in der Welt)
   P.FACE_CFG = {
-    vega:     { eye: 'big', iris: '#7a4dff', eyeScale: 1.15, lashes: true, brow: 'cool', mouth: 'smirk', blush: true },
+    vega:     { eye: 'big', iris: '#7a4dff', eyeScale: 1.0, lashes: true, brow: 'frech', mouth: 'smirk', blush: true },
     bolzen:   { eye: 'led', iris: '#ffe066', eyeScale: 1.0, brow: 'bar', mouth: 'grill', blush: false },
-    brumm:    { eye: 'dot', iris: '#1d0f06', eyeScale: 0.85, brow: 'grimm', mouth: 'snout', blush: false, nose: true },
+    brumm:    { eye: 'dot', iris: '#1d0f06', eyeScale: 0.9, brow: 'grimm', mouth: 'snout', blush: false, nose: true },
     pyra:     { eye: 'slit', iris: '#ffb020', eyeScale: 1.0, brow: 'spott', mouth: 'grin', blush: true },
-    knolle:   { eye: 'big', iris: '#2f8f3a', eyeScale: 0.92, brow: 'soft', mouth: 'gap', blush: true },
+    knolle:   { eye: 'big', iris: '#2f8f3a', eyeScale: 0.95, brow: 'soft', mouth: 'gap', blush: true },
     tuefti:   { eye: 'big', iris: '#2fb8b0', eyeScale: 1.0, brow: 'frech', mouth: 'grin', blush: true },
-    frostine: { eye: 'big', iris: '#53d8ff', eyeScale: 1.05, lashes: true, brow: 'cool', mouth: 'smirk', blush: false },
-    zack:     { eye: 'glow', iris: '#27f5a4', eyeScale: 1.0, brow: 'grimm', mouth: 'smirk', blush: false },
-    donna:    { eye: 'big', iris: '#3557ff', eyeScale: 1.05, lashes: true, brow: 'spott', mouth: 'grin', blush: true },
+    frostine: { eye: 'big', iris: '#53d8ff', eyeScale: 1.0, lashes: true, brow: 'cool', mouth: 'smirk', blush: false },
+    zack:     { eye: 'glow', iris: '#27f5a4', eyeScale: 1.0, brow: 'grimm', mouth: 'none', blush: false },
+    donna:    { eye: 'big', iris: '#3557ff', eyeScale: 1.0, lashes: true, brow: 'spott', mouth: 'grin', blush: true },
     kralle:   { eye: 'none', brow: 'grimm', mouth: 'tooth', blush: false }
   };
   const FACE_DEFAULT = { eye: 'big', iris: '#2b2b40', eyeScale: 1, brow: 'soft', mouth: 'line', blush: true };
   const atlases = {};
+  const INK = '#16081f';
+  const setInk = g => { g.strokeStyle = INK; g.fillStyle = INK; };
 
-  function setInk(g) { g.strokeStyle = INK; g.fillStyle = INK; }
+  /* Gefuellter Pinsel: dicke Braue von (x0,y0) ueber (cx,cy) nach (x1,y1), Dicke t */
+  function brush(g, x0, y0, cx, cy, x1, y1, t) {
+    setInk(g);
+    g.beginPath(); g.moveTo(x0, y0);
+    g.quadraticCurveTo(cx, cy, x1, y1);
+    g.lineTo(x1, y1 + t);
+    g.quadraticCurveTo(cx, cy + t * 1.3, x0, y0 + t);
+    g.closePath(); g.fill();
+  }
 
-  /* Augen einer Figur (cx,cy = Mitte) */
-  function drawEye(g, cfg, cx, cy, expr, side) {
-    const s = cfg.eyeScale || 1;
-    const st = cfg.eye;
+  /* Augenbrauen (gefuellt). side -1 links, +1 rechts. Haltung je nach Stil und Ausdruck */
+  function drawBrow(g, cfg, side, expr) {
+    const t = 15, st = cfg.brow, L = side < 0;
+    if (st === 'bar') { setInk(g); g.fillRect(L ? 52 : 152, 46, 52, 14); return; }
+    // Grundlage: aussen (x 50 bzw. 206) und innen (x 108 bzw. 148)
+    let oy = 48, iy = 48, arch = 36;
+    if (st === 'cool') { oy = 50; iy = 50; arch = 50; }
+    if (st === 'grimm') { oy = 40; iy = 58; arch = 48; }                    // V nach innen
+    if (st === 'soft') { oy = 52; iy = 52; arch = 38; }
+    if (st === 'frech') { if (!L) { oy = 30; iy = 26; arch = 22; } else { oy = 52; iy = 54; arch = 52; } }
+    if (st === 'spott') { if (!L) { oy = 26; iy = 36; arch = 24; } else { oy = 56; iy = 52; arch = 54; } }
+    if (expr === 'sad' || expr === 'hurt') { const k = oy; oy = iy - 2; iy = k - 6; arch = arch; }
+    if (expr === 'happy') { oy -= 8; iy -= 8; }
+    if (expr === 'shout') { oy -= 6; iy -= 6; }
+    const x0 = L ? 50 : 206, x1 = L ? 108 : 148;
+    brush(g, x0, oy, (x0 + x1) / 2, arch, x1, iy, t);
+  }
+
+  /* Augen (cx,cy = Mitte), rx/ry ca. 30 Prozent der Kopfhoehe; Ausdruck verandert Form */
+  function drawEye(g, cfg, cx, cy, expr) {
+    const st = cfg.eye, k0 = cfg.eyeScale || 1;
     if (st === 'none') return;
-    if (expr === 'blink' || (expr === 'wink' && side < 0)) {
-      setInk(g); g.lineWidth = 5; g.beginPath(); g.moveTo(cx - 11 * s, cy); g.quadraticCurveTo(cx, cy + 7 * s, cx + 11 * s, cy); g.stroke();
-      return;
-    }
-    if (expr === 'happy') {
-      setInk(g); g.lineWidth = 5; g.beginPath(); g.moveTo(cx - 11, cy + 4); g.quadraticCurveTo(cx, cy - 9, cx + 11, cy + 4); g.stroke();
-      return;
-    }
-    if (expr === 'hurt') {
-      setInk(g); g.lineWidth = 5; g.beginPath(); g.moveTo(cx - 10, cy - 2); g.lineTo(cx + 10, cy + 2); g.stroke();
-      return;
-    }
-    if (expr === 'dizzy') {
-      setInk(g); g.lineWidth = 5; g.beginPath(); g.moveTo(cx - 8, cy - 8); g.lineTo(cx + 8, cy + 8); g.moveTo(cx + 8, cy - 8); g.lineTo(cx - 8, cy + 8); g.stroke();
-      return;
-    }
-    let k = s;
-    if (expr === 'shout') k = s * 1.12;
-    if (expr === 'sad') k = s * 0.9;
+    const rx = 34 * k0, ry = 40 * k0;
+    if (expr === 'blink') { setInk(g); g.lineWidth = 10; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx - rx, cy); g.quadraticCurveTo(cx, cy + ry * 0.7, cx + rx, cy); g.stroke(); return; }
+    if (expr === 'happy') { setInk(g); g.lineWidth = 11; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx - rx, cy + 6); g.quadraticCurveTo(cx, cy - ry * 1.1, cx + rx, cy + 6); g.stroke(); return; }
+    if (expr === 'hurt') { setInk(g); g.lineWidth = 11; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx - rx, cy - 4); g.lineTo(cx + rx, cy + 4); g.stroke(); return; }
+    if (expr === 'dizzy') { setInk(g); g.lineWidth = 11; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx - 24, cy - 24); g.lineTo(cx + 24, cy + 24); g.moveTo(cx + 24, cy - 24); g.lineTo(cx - 24, cy + 24); g.stroke(); return; }
+    const k = expr === 'shout' ? 1.12 : expr === 'sad' ? 0.9 : 1;
+    const RX = rx * k, RY = ry * k;
     if (st === 'big') {
-      setInk(g);
-      g.beginPath(); g.ellipse(cx, cy, 14 * k, 17 * k, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(cx, cy + 1, 11.5 * k, 14 * k, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = cfg.iris; g.beginPath(); g.ellipse(cx, cy + 3, 9 * k, 11 * k, 0, 0, Math.PI * 2); g.fill();
-      setInk(g); g.beginPath(); g.ellipse(cx, cy + 4, 5 * k, 6.5 * k, 0, 0, Math.PI * 2); g.fill();
+      setInk(g); g.beginPath(); g.ellipse(cx, cy, RX, RY, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(cx, cy, RX * 0.86, RY * 0.9, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = cfg.iris; g.beginPath(); g.ellipse(cx, cy + 4, RX * 0.6, RY * 0.68, 0, 0, Math.PI * 2); g.fill();
+      setInk(g); g.beginPath(); g.ellipse(cx, cy + 6, RX * 0.32, RY * 0.36, 0, 0, Math.PI * 2); g.fill();
       g.fillStyle = '#ffffff';
-      g.beginPath(); g.arc(cx + 4 * k, cy - 3 * k, 3.6 * k, 0, Math.PI * 2); g.fill();
-      g.beginPath(); g.arc(cx - 3.5 * k, cy + 7 * k, 1.8 * k, 0, Math.PI * 2); g.fill();
-      if (cfg.lashes) { setInk(g); g.lineWidth = 4.5; g.beginPath(); g.moveTo(cx - 14 * k, cy - 6 * k); g.quadraticCurveTo(cx, cy - 22 * k, cx + 14 * k, cy - 6 * k); g.stroke(); }
+      g.beginPath(); g.arc(cx + RX * 0.3, cy - RY * 0.34, RX * 0.17, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(cx - RX * 0.3, cy + RY * 0.3, RX * 0.08, 0, Math.PI * 2); g.fill();
+      if (cfg.lashes) { setInk(g); g.lineWidth = 11; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx - RX * 1.05, cy - RY * 0.2); g.quadraticCurveTo(cx, cy - RY * 1.5, cx + RX * 1.05, cy - RY * 0.2); g.stroke(); }
     } else if (st === 'slit') {
-      setInk(g);
-      g.beginPath(); g.moveTo(cx - 15, cy); g.quadraticCurveTo(cx, cy - 15, cx + 15, cy); g.quadraticCurveTo(cx, cy + 14, cx - 15, cy); g.fill();
-      g.fillStyle = cfg.iris; g.beginPath(); g.ellipse(cx, cy, 9, 10, 0, 0, Math.PI * 2); g.fill();
-      setInk(g); g.beginPath(); g.ellipse(cx, cy, 2.6, 8, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(cx + 3, cy - 4, 2.4, 0, Math.PI * 2); g.fill();
+      setInk(g); g.beginPath(); g.moveTo(cx - RX, cy); g.quadraticCurveTo(cx, cy - RY * 1.05, cx + RX, cy); g.quadraticCurveTo(cx, cy + RY * 1.0, cx - RX, cy); g.fill();
+      g.fillStyle = cfg.iris; g.beginPath(); g.ellipse(cx, cy, RX * 0.62, RY * 0.7, 0, 0, Math.PI * 2); g.fill();
+      setInk(g); g.beginPath(); g.ellipse(cx, cy, RX * 0.14, RY * 0.6, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(cx + RX * 0.2, cy - RY * 0.3, RX * 0.1, 0, Math.PI * 2); g.fill();
     } else if (st === 'glow') {
-      g.fillStyle = cfg.iris; setInk(g); g.lineWidth = 3;
-      g.beginPath(); g.moveTo(cx - 14, cy); g.quadraticCurveTo(cx, cy - 13, cx + 14, cy); g.quadraticCurveTo(cx, cy + 12, cx - 14, cy); g.fill();
-      g.fillStyle = '#eafff4'; g.beginPath(); g.ellipse(cx, cy, 5, 6, 0, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = cfg.iris; g.lineWidth = 2.5; g.stroke();
+      g.fillStyle = cfg.iris; setInk(g); g.lineWidth = 6;
+      g.beginPath(); g.moveTo(cx - RX, cy); g.quadraticCurveTo(cx, cy - RY * 0.95, cx + RX, cy); g.quadraticCurveTo(cx, cy + RY * 0.9, cx - RX, cy); g.fill();
+      g.fillStyle = '#eafff4'; g.beginPath(); g.ellipse(cx, cy, RX * 0.3, RY * 0.4, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = cfg.iris; g.lineWidth = 5; g.stroke();
     } else if (st === 'led') {
-      g.fillStyle = INK; g.beginPath(); g.roundRect ? g.roundRect(cx - 13, cy - 11, 26, 22, 5) : g.rect(cx - 13, cy - 11, 26, 22); g.fill();
-      g.fillStyle = cfg.iris; g.beginPath(); g.roundRect ? g.roundRect(cx - 10, cy - 8, 20, 16, 4) : g.rect(cx - 10, cy - 8, 20, 16); g.fill();
-      g.fillStyle = '#fff8cc'; g.beginPath(); g.arc(cx + 4, cy - 3, 3, 0, Math.PI * 2); g.fill();
+      setInk(g); g.beginPath(); g.roundRect(cx - RX * 0.9, cy - RY * 0.72, RX * 1.8, RY * 1.44, 12); g.fill();
+      g.fillStyle = cfg.iris; g.beginPath(); g.roundRect(cx - RX * 0.72, cy - RY * 0.56, RX * 1.44, RY * 1.12, 9); g.fill();
+      g.fillStyle = '#fff8cc'; g.beginPath(); g.arc(cx + RX * 0.3, cy - RY * 0.2, RX * 0.12, 0, Math.PI * 2); g.fill();
     } else if (st === 'dot') {
-      setInk(g); g.beginPath(); g.ellipse(cx, cy, 6.5 * k, 8 * k, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(cx + 2.5, cy - 3, 2.2, 0, Math.PI * 2); g.fill();
-    }
-    if (expr === 'sad') {                      // schwere Lider
-      g.fillStyle = cfg.skinTone || '#f3c9a4';
-      g.globalAlpha = 0.0;
-      g.globalAlpha = 1;
+      setInk(g); g.beginPath(); g.ellipse(cx, cy, RX * 0.42, RY * 0.5, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(cx + RX * 0.16, cy - RY * 0.2, RX * 0.1, 0, Math.PI * 2); g.fill();
     }
   }
 
-  /* Augenbrauen: style + Lage. side -1 links, +1 rechts */
-  function drawBrow(g, cfg, cx, cy, side, expr) {
-    const st = cfg.brow, w = 15;
-    setInk(g); g.lineCap = 'round';
-    let tilt = 0, arch = 0, lift = 0;
-    if (expr === 'sad' || expr === 'hurt') { tilt = side < 0 ? 6 : -6; lift = -1; }      // innen hoch
-    if (expr === 'happy') lift = -3;
-    if (st === 'cool') { tilt = (side < 0 ? 1 : -1) * 1.5; }
-    if (st === 'grimm') { tilt = (side < 0 ? -6 : 6); lift = 3; }                      // V nach innen
-    if (st === 'frech') { if (side > 0) { arch = -7; lift = -3; } else { tilt = 2; } }   // eine Braue hoch
-    if (st === 'spott') { if (side > 0) { lift = -7; arch = -2; } else { lift = 2; tilt = -3; } }
-    if (st === 'soft') { arch = -4; }
-    if (st === 'bar') {
-      g.fillStyle = INK; g.fillRect(cx - w, cy - 3 + lift, w * 2, 7); return;
-    }
-    g.lineWidth = st === 'cool' ? 8 : 7.5;
-    g.beginPath();
-    g.moveTo(cx - w, cy - tilt + lift + 2);
-    g.quadraticCurveTo(cx, cy - 4 + arch + lift, cx + w, cy + tilt + lift + 2);
-    g.stroke();
-  }
-
-  /* Mund: style, Lage cy */
+  /* Mund (Mitte x 128, y 160) */
   function drawMouth(g, cfg, expr) {
-    const st = cfg.mouth, cx = 64, cy = 90;
-    setInk(g); g.lineWidth = 5.5; g.lineCap = 'round';
-    if (expr === 'hurt') { g.beginPath(); g.ellipse(cx, cy + 2, 6, 8, 0, 0, Math.PI * 2); g.fill(); return; }
-    if (expr === 'dizzy') { g.beginPath(); g.moveTo(cx - 14, cy); for (let i = 0; i < 4; i++) g.quadraticCurveTo(cx - 14 + i * 7 + 3.5, cy + (i % 2 ? 4 : -4), cx - 14 + (i + 1) * 7, cy); g.stroke(); return; }
-    if (expr === 'shout') {
-      g.beginPath(); g.ellipse(cx, cy + 6, 16, 13, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#ff5c7a'; g.beginPath(); g.ellipse(cx, cy + 12, 8, 5, 0, 0, Math.PI * 2); g.fill();
-      return;
-    }
-    if (expr === 'sad') { g.beginPath(); g.moveTo(cx - 12, cy + 8); g.quadraticCurveTo(cx, cy - 2, cx + 12, cy + 8); g.stroke(); return; }
-    if (expr === 'wink') { g.beginPath(); g.moveTo(cx - 12, cy + 2); g.quadraticCurveTo(cx, cy + 14, cx + 14, cy - 3); g.stroke(); return; }
+    const st = cfg.mouth, cx = 128, cy = 160;
+    if (st === 'none') return;
+    setInk(g); g.lineWidth = 11; g.lineCap = 'round';
+    if (expr === 'hurt') { g.beginPath(); g.ellipse(cx, cy + 4, 13, 17, 0, 0, Math.PI * 2); g.fill(); return; }
+    if (expr === 'dizzy') { g.beginPath(); g.moveTo(cx - 40, cy); for (let i = 0; i < 4; i++) g.quadraticCurveTo(cx - 40 + i * 20 + 10, cy + (i % 2 ? 9 : -9), cx - 40 + (i + 1) * 20, cy); g.stroke(); return; }
+    if (expr === 'shout') { g.beginPath(); g.ellipse(cx, cy + 8, 40, 33, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#ff5c7a'; g.beginPath(); g.ellipse(cx, cy + 22, 20, 11, 0, 0, Math.PI * 2); g.fill(); return; }
+    if (expr === 'sad') { g.beginPath(); g.moveTo(cx - 34, cy + 22); g.quadraticCurveTo(cx, cy - 6, cx + 34, cy + 22); g.stroke(); return; }
+    if (expr === 'wink') { g.beginPath(); g.moveTo(cx - 36, cy + 4); g.quadraticCurveTo(cx, cy + 34, cx + 40, cy - 8); g.stroke(); return; }
     if (expr === 'happy' && st !== 'grill' && st !== 'snout') {
-      g.beginPath(); g.moveTo(cx - 17, cy - 3); g.quadraticCurveTo(cx, cy + 22, cx + 17, cy - 3); g.closePath(); g.fill();
-      g.fillStyle = '#ff6f8e'; g.beginPath(); g.ellipse(cx, cy + 9, 9, 4.5, 0, 0, Math.PI); g.fill();
+      g.beginPath(); g.moveTo(cx - 46, cy - 8); g.quadraticCurveTo(cx, cy + 50, cx + 46, cy - 8); g.closePath(); g.fill();
+      g.fillStyle = '#ff6f8e'; g.beginPath(); g.ellipse(cx, cy + 20, 20, 10, 0, 0, Math.PI); g.fill();
       return;
     }
     if (st === 'grin' || st === 'gap' || st === 'tooth') {
-      g.beginPath(); g.moveTo(cx - 19, cy - 4); g.quadraticCurveTo(cx, cy + 20, cx + 19, cy - 4); g.closePath(); g.fill();
-      g.fillStyle = '#ffffff'; g.fillRect(cx - 13, cy - 3, 26, 6);
-      if (st === 'gap') { setInk(g); g.fillRect(cx - 2, cy - 4, 4, 7); }
-      if (st === 'tooth') { g.fillStyle = '#ffffff'; g.fillRect(cx + 4, cy + 2, 5, 7); }
-      g.fillStyle = '#ff6f8e'; g.beginPath(); g.ellipse(cx, cy + 10, 9, 4, 0, 0, Math.PI); g.fill();
+      g.beginPath(); g.moveTo(cx - 46, cy - 9); g.quadraticCurveTo(cx, cy + 52, cx + 46, cy - 9); g.closePath(); g.fill();
+      g.fillStyle = '#ffffff'; g.fillRect(cx - 34, cy - 8, 68, 14);
+      if (st === 'gap') { setInk(g); g.fillRect(cx - 3, cy - 8, 6, 14); }
+      if (st === 'tooth') { g.fillStyle = '#ffffff'; g.fillRect(cx + 10, cy + 6, 12, 16); }
+      g.fillStyle = '#ff6f8e'; g.beginPath(); g.ellipse(cx, cy + 22, 20, 9, 0, 0, Math.PI); g.fill();
     } else if (st === 'smirk') {
-      g.beginPath(); g.moveTo(cx - 14, cy + 3); g.quadraticCurveTo(cx, cy + 14, cx + 17, cy - 6); g.stroke();
-      g.beginPath(); g.arc(cx + 18, cy - 6, 2.2, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.moveTo(cx - 36, cy + 6); g.quadraticCurveTo(cx, cy + 36, cx + 44, cy - 12); g.stroke();
+      g.beginPath(); g.arc(cx + 46, cy - 12, 4.5, 0, Math.PI * 2); g.fill();
     } else if (st === 'snout') {
-      g.beginPath(); g.ellipse(cx, cy - 14, 8, 6, 0, 0, Math.PI * 2); g.fill();
-      g.lineWidth = 4.5; g.beginPath(); g.moveTo(cx, cy - 8); g.lineTo(cx, cy - 2); g.moveTo(cx - 9, cy); g.quadraticCurveTo(cx - 4, cy + 7, cx, cy - 2); g.quadraticCurveTo(cx + 4, cy + 7, cx + 9, cy); g.stroke();
+      g.beginPath(); g.ellipse(cx, cy - 26, 18, 12, 0, 0, Math.PI * 2); g.fill();
+      g.lineWidth = 9; g.beginPath(); g.moveTo(cx, cy - 14); g.lineTo(cx, cy - 4); g.moveTo(cx - 22, cy); g.quadraticCurveTo(cx - 10, cy + 16, cx, cy - 4); g.quadraticCurveTo(cx + 10, cy + 16, cx + 22, cy); g.stroke();
     } else if (st === 'grill') {
-      g.fillStyle = INK;
-      for (let i = 0; i < 4; i++) g.fillRect(cx - 16 + i * 9, cy - 1, 6, 8);
+      g.fillStyle = INK; for (let i = 0; i < 4; i++) g.fillRect(cx - 40 + i * 22, cy - 2, 14, 18);
     } else {
-      g.beginPath(); g.moveTo(cx - 9, cy + 2); g.quadraticCurveTo(cx, cy + 8, cx + 9, cy + 2); g.stroke();
+      g.beginPath(); g.moveTo(cx - 22, cy + 4); g.quadraticCurveTo(cx, cy + 18, cx + 22, cy + 4); g.stroke();
     }
   }
 
-  /* Eine Zelle zeichnen (Ursprung = Zellenecke) */
+  /* Eine Zelle (Ursprung = Zellenecke). Wangen, Nase (Brumm) */
   function drawCell(g, cfg, expr) {
-    const C = CELL / 128;
     g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
-    g.scale(C, C);
-    // Brauen und Augen (Abstand 44 px)
-    drawBrow(g, cfg, 42, 34, -1, expr);
-    drawBrow(g, cfg, 86, 34, 1, expr);
-    drawEye(g, cfg, 42, 58, expr, -1);
-    drawEye(g, cfg, 86, 58, expr, 1);
-    if (cfg.blush) {
-      g.fillStyle = 'rgba(255,111,142,0.85)';
-      g.beginPath(); g.ellipse(28, 76, 9, 5.5, 0, 0, Math.PI * 2); g.fill();
-      g.beginPath(); g.ellipse(100, 76, 9, 5.5, 0, 0, Math.PI * 2); g.fill();
-    }
-    if (cfg.nose) { setInk(g); g.beginPath(); g.ellipse(64, 74, 7, 5, 0, 0, Math.PI * 2); g.fill(); }
+    drawBrow(g, cfg, -1, expr);
+    drawBrow(g, cfg, 1, expr);
+    drawEye(g, cfg, 78, 108, expr);
+    drawEye(g, cfg, 178, 108, expr);
+    if (cfg.blush) { g.fillStyle = 'rgba(255,111,142,0.85)'; g.beginPath(); g.ellipse(46, 150, 20, 11, 0, 0, Math.PI * 2); g.fill(); g.beginPath(); g.ellipse(210, 150, 20, 11, 0, 0, Math.PI * 2); g.fill(); }
     drawMouth(g, cfg, expr);
     g.restore();
   }
 
-  /* Gesichts-Atlas je Kaempfer (gecacht). Kralle: ohne Augen (Stielaugen sind Geometrie). */
+  /* Gesichts-Atlas je Kaempfer (gecacht). 4 x 2 Zellen. Kralle: ohne Augen (Stielaugen sind Geometrie). */
   P.faceAtlas = function (brawlerId) {
     if (atlases[brawlerId]) return atlases[brawlerId];
     if (typeof document === 'undefined') return null;
     const cfg = P.FACE_CFG[brawlerId] || FACE_DEFAULT;
     const cv = document.createElement('canvas');
-    cv.width = 512; cv.height = 256;
+    cv.width = CW * 4; cv.height = CH * 2;
     const g = cv.getContext('2d');
     for (const name of Object.keys(P.FACE)) {
       const c = P.FACE[name];
-      g.save(); g.translate(c[0] * CELL, c[1] * CELL); g.beginPath(); g.rect(0, 0, CELL, CELL); g.clip();
+      g.save(); g.translate(c[0] * CW, c[1] * CH); g.beginPath(); g.rect(0, 0, CW, CH); g.clip();
       drawCell(g, cfg, name);
       g.restore();
     }
@@ -469,20 +442,49 @@
     return tex;
   };
 
-  /* Gesichts-Quad (Ebene vor dem Kopf) am Knochen 'head'; Material 'face' */
-  P.buildFace = function (s, detail, headR) {
+  /* Gesichts-Kugelausschnitt: liegt auf dem Kopf (Radius +1,2 %), 130 Grad breit, 95 Grad hoch. Material 'face'.
+   * headR = Radius der Kopfkugel, center = Mitte der Kugel (Basis Kopfmitte bei FACE_Y). */
+  P.buildFace = function (s, detail, headR, center) {
     const b = new Builder(s, detail);
-    const g = new THREE.PlaneGeometry(P.FACE_SIZE, P.FACE_SIZE);
-    const hr = headR || 0.36;
-    // Absolute Figurkoordinaten: Gesichtsmitte bei FACE_Y, Ebene knapp vor der Kopfkugel
-    b.add(g, 'face', 'head', P.trs([0, P.FACE_Y, hr * 0.98 + 0.03], null, [1, 1, 1]));
+    const R = (headR || 0.36) * 1.012;
+    const c = center || [0, P.FACE_Y, 0];
+    const menu = detail >= 1.5;
+    const ws = menu ? 40 : 16, hs = menu ? 28 : 12;
+    const PH0 = 0.436, PHL = 2.27, TH0 = 0.74, THL = 1.67;     // 130 x 95 Grad
+    const g = new THREE.SphereGeometry(R, ws, hs, PH0, PHL, TH0, THL);
+    const pos = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      let phi = Math.atan2(z, -x); if (phi < 0) phi += Math.PI * 2;
+      const th = Math.acos(Math.max(-1, Math.min(1, y / R)));
+      uv.setXY(i, (phi - PH0) / PHL, (TH0 + THL - th) / THL);     // u links -> rechts, v oben = 1
+    }
+    uv.needsUpdate = true;
+    b.add(g, 'face', 'head', P.trs(c, null, [1, 1, 1]));
     return b.finish();
   };
 
-  /* Kontur-Material (Inverted Hull): Rueckseiten, entlang der Normale nach aussen verschoben */
-  P.OUTLINE_WIDTH = 0.022;
+  /* Abgerundeter Quader (fuer den Bolzen-Kopf): Ecken werden um r nach innen gezogen und wieder gerundet */
+  P.roundBoxGeometry = function (w, h, d, r, seg) {
+    const g = new THREE.BoxGeometry(w, h, d, seg, seg, seg);
+    const p = g.attributes.position, hx = w / 2 - r, hy = h / 2 - r, hz = d / 2 - r;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const cx = Math.max(-hx, Math.min(hx, x)), cy = Math.max(-hy, Math.min(hy, y)), cz = Math.max(-hz, Math.min(hz, z));
+      let dx = x - cx, dy = y - cy, dz = z - cz;
+      const l = Math.hypot(dx, dy, dz);
+      if (l > 1e-9) { dx = dx / l * r; dy = dy / l * r; dz = dz / l * r; } else { dx = dy = dz = 0; }
+      p.setXYZ(i, cx + dx, cy + dy, cz + dz);
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+
+  /* Kontur-Material (Inverted Hull): Rueckseiten entlang der Normale nach aussen. polygonOffset schiebt die
+   * Schale nach hinten, damit sie auf ueberlappenden Flaechen nicht durchscheint (keine gestrichelten Linien). */
+  P.OUTLINE_WIDTH = 0.02;
   P.makeOutlineMaterial = function (color) {
-    const m = new THREE.MeshBasicMaterial({ color: color || '#170b26', side: THREE.BackSide });
+    const m = new THREE.MeshBasicMaterial({ color: color || '#170b26', side: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
     m.onBeforeCompile = function (shader) {
       shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>',
         'vec3 transformed = vec3( position ) + normal * ' + P.OUTLINE_WIDTH.toFixed(4) + ';');

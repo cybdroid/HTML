@@ -56,6 +56,7 @@
           '<div class="hud-mid"><div class="hud-mode" data-role="mode"></div><div class="hud-time" data-role="time">0:00</div></div>' +
           '<div class="hud-side hud-foe"><span class="hud-sub" data-role="foe-sub"></span><span class="hud-val" data-role="foe-val">0</span><span class="hud-ico" data-role="foe-ico"></span></div>' +
         '</div>' +
+        '<div class="hud-segs"><div class="hud-segbar" data-role="own-segs"></div><div class="hud-segbar" data-role="foe-segs"></div></div>' +
         '<div class="hud-center"><div class="hud-ctext" data-role="ctext"></div><div class="hud-csub" data-role="csub"></div></div>' +
         '<div class="hud-progress" data-role="progress"><i></i></div>' +
         '<div class="hud-team hud-team-own" data-role="team-own"></div>' +
@@ -142,7 +143,8 @@
     els.feed.innerHTML = '';
     buildTeams();
     els.progress.classList.remove('on');
-    banner(mode.name, mode.desc, '', false);
+    const c0 = mode.hud ? (mode.hud(sim, local) || {}).center : null;
+    banner(mode.name, c0 ? c0.text + ' · ' + c0.sub : mode.desc, '', false);
   };
 
   H.stop = function () {
@@ -216,6 +218,20 @@
   }
 
   /* ---------- Punktestand, Timer, Modus-Anzeige ---------- */
+  /* Segmentbalken (z. B. 10 Kristalle): n Felder, value davon gefuellt, in Teamfarbe */
+  function renderSeg(el, seg, color) {
+    if (!seg) { if (cache.get(el) !== '') { el.innerHTML = ''; cache.set(el, ''); } return; }
+    const n = Math.max(1, seg.n | 0), v = U.clamp(seg.value | 0, 0, n);
+    const key = n + '|' + v + '|' + color;
+    if (cache.get(el) === key) return;
+    cache.set(el, key);
+    let html = '';
+    for (let i = 0; i < n; i++) html += '<i class="cell' + (i < v ? ' on' : '') + '"></i>';
+    el.style.setProperty('--seg', color);
+    el.innerHTML = html;
+  }
+
+
   function updateScore() {
     if (!sim || !mode) return;
     const h = mode.hud ? mode.hud(sim, local) : null;
@@ -231,6 +247,8 @@
         setText(els['foe-val'], String(h.right.value));
         setText(els['foe-sub'], h.right.sub || '');
       } else { setText(els['foe-val'], ''); setText(els['foe-sub'], ''); }
+      renderSeg(els['own-segs'], h.left && h.left.seg, OWN);
+      renderSeg(els['foe-segs'], h.right && h.right.seg, FOE);
       if (h.center) {
         setText(els.ctext, h.center.text || '');
         setText(els.csub, h.center.sub || '');
@@ -267,7 +285,7 @@
     els.banner.className = 'hud-banner ' + (b.cls || '');
     void els.banner.offsetWidth;
     els.banner.classList.add(b.quick ? 'quick' : 'show');
-    bannerT = b.quick ? 0.95 : 1.65;
+    bannerT = b.quick ? 0.95 : 2.0;
   }
   function toast(text) {
     setText(els.toast, text);
@@ -341,21 +359,52 @@
   }
 
   /* ---------- Overlay-Zeichnung ---------- */
-  function drawLabelBar(u, x, y, uu) {
-    const w = uu * 11, hgt = uu * 1.5;
+  const nameW = new Map();   // Breite der Namen je Groesse (gecacht, measureText nur bei neuen Namen)
+  function measureName(name, uu) {
+    const key = name + '|' + Math.round(uu * 10);
+    let w = nameW.get(key);
+    if (w == null) { w = ctx.measureText(name).width; nameW.set(key, w); }
+    return w;
+  }
+
+  /* Lebensbalken mit verzoegertem weissen Schadens-Anteil und Zahl */
+  function drawHpBar(u, bx, by, bw, bh, uu) {
     const f = U.clamp(u.hp / u.maxHp, 0, 1);
     let shown = hpShown.get(u.id);
     if (shown == null) shown = f;
     shown = shown > f ? Math.max(f, shown - 0.012) : f;
     hpShown.set(u.id, shown);
-    const bx = x - w / 2, by = y;
     ctx.fillStyle = INK;
-    ctx.fillRect(bx - uu * 0.4, by - uu * 0.4, w + uu * 0.8, hgt + uu * 0.8);
+    ctx.fillRect(bx - uu * 0.5, by - uu * 0.5, bw + uu, bh + uu);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(bx, by, w * shown, hgt);
+    ctx.fillRect(bx, by, bw * shown, bh);
     ctx.fillStyle = colorOf(u);
-    ctx.fillRect(bx, by, w * f, hgt);
-    return { bx, by, w, hgt };
+    ctx.fillRect(bx, by, bw * f, bh);
+    const txt = String(Math.ceil(u.hp));
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = INK; ctx.lineWidth = uu * 0.6;
+    ctx.strokeText(txt, bx + bw / 2, by + bh / 2 + uu * 0.1);
+    ctx.fillText(txt, bx + bw / 2, by + bh / 2 + uu * 0.1);
+  }
+
+  /* Ueberlappungen aufloesen: eigener Kaempfer bleibt fest, andere wandern nach oben. Gezeichnet wird der eigene zuletzt (oben). */
+  function layoutLabels(items, uu) {
+    const bw = uu * 15;
+    const boxOf = (it) => {
+      const nw = measureName(it.u.name, uu);
+      const w = Math.max(bw, nw + uu * 2) + (it.extra ? uu * 6 : 0);
+      return { x: it.px - w / 2, y: it.py - uu * 5.6 + (it.dy || 0), w, h: uu * 9.2 };
+    };
+    const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const placed = [];
+    const order = items.filter(i => i.own).concat(items.filter(i => !i.own).sort((a, b) => a.py - b.py));
+    for (const it of order) {
+      it.box = boxOf(it);
+      if (!it.own) {
+        let guard = 0;
+        while (guard++ < 16 && placed.some(q => hit(q, it.box))) { it.dy = (it.dy || 0) - uu * 1.1; it.box = boxOf(it); }
+      }
+      placed.push(it.box);
+    }
   }
 
   function drawOverlay(alpha) {
@@ -367,8 +416,9 @@
     const uu = uOf();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    ctx.font = '900 ' + Math.round(uu * 2.5) + 'px ' + FT;
 
+    /* Sichtbare Einheiten mit Bildschirmposition sammeln */
+    const items = [];
     for (const u of sim.units) {
       if (!u.alive) continue;
       const x = u.px + (u.x - u.px) * alpha, y = u.py + (u.y - u.py) * alpha;
@@ -376,69 +426,75 @@
       if (!p || !p.visible) continue;
       const seen = u.id === localId || u.team === local.team || sim.canSee(local.team, u);
       if (!seen) continue;
-      const px = p.x, py = p.y;
-      const own = u.id === localId;
-      /* Lebensbalken mit Zahl (eigener Kaempfer: Munition und Name darueber) */
-      const bar = drawLabelBar(u, px, py - uu * 3.6, uu);
+      items.push({ u, px: p.x, py: p.y, own: u.id === localId, extra: (u.gems || 0) + (u.cubes || 0) > 0 });
+    }
+
+    /* Schrift vorab setzen (wenige Wechsel pro Bild) */
+    ctx.font = '900 ' + Math.round(uu * 2.4) + 'px ' + FT;
+    layoutLabels(items, uu);
+    const bw = uu * 15, bh = uu * 2.6;
+    const drawOrder = items.filter(i => !i.own).sort((a, b) => a.py - b.py).concat(items.filter(i => i.own));
+
+    for (const it of drawOrder) {
+      const u = it.u, px = it.px, t0 = it.box.y;
+      const nameY = t0 + uu * 1.0, barY = t0 + uu * 2.3, ammoY = t0 + uu * 5.7;
       /* Name */
-      ctx.lineWidth = uu * 0.8;
-      ctx.strokeStyle = INK;
-      ctx.fillStyle = colorOf(u);
-      const ny = bar.by - uu * (own ? 5.4 : 2.4);
-      ctx.strokeText(u.name, px, ny);
-      ctx.fillText(u.name, px, ny);
-      ctx.fillStyle = '#ffffff';
-      ctx.lineWidth = uu * 0.5;
-      ctx.strokeStyle = INK;
-      ctx.strokeText(String(Math.ceil(u.hp)), px, bar.by + bar.hgt / 2);
-      ctx.fillText(String(Math.ceil(u.hp)), px, bar.by + bar.hgt / 2);
-      /* Munition: drei Segmente, nur bei eigenem Kaempfer */
-      if (own) {
-        for (let i = 0; i < 3; i++) {
-          const fill = U.clamp((u.ammo || 0) - i, 0, 1);
-          const sx = bar.bx + i * (bar.w / 3) + uu * 0.2, sw = bar.w / 3 - uu * 0.4;
-          ctx.fillStyle = INK; ctx.fillRect(sx - uu * 0.2, bar.by - uu * 2.4, sw + uu * 0.4, uu * 1.4);
-          ctx.fillStyle = '#7fe0ff'; ctx.fillRect(sx, bar.by - uu * 2.2, sw * fill, uu * 1);
-        }
-      }
-      /* Super: Balken unter dem Lebensbalken (eigener Kaempfer) bzw. gelber Punkt (sichtbarer Gegner) */
-      if (own) {
-        const sc = U.clamp(u.superCharge || 0, 0, 1);
-        ctx.fillStyle = INK; ctx.fillRect(bar.bx - uu * 0.3, bar.by + bar.hgt + uu * 0.8, bar.w + uu * 0.6, uu * 1.3);
-        ctx.fillStyle = sc >= 1 ? '#ffe46b' : '#ffae1a';
-        ctx.fillRect(bar.bx, bar.by + bar.hgt + uu * 1.1, bar.w * sc, uu * 0.8);
-      } else if ((u.superCharge || 0) >= 1) {
-        ctx.fillStyle = '#ffe46b'; ctx.strokeStyle = INK; ctx.lineWidth = uu * 0.4;
-        ctx.beginPath(); ctx.arc(bar.bx + bar.w + uu * 1.2, bar.by + bar.hgt / 2, uu * 0.9, 0, U.TAU); ctx.fill(); ctx.stroke();
-      }
-      /* Kristalle (Kristalljagd) und Wuerfel (Showdown) ueber dem Kopf */
-      const gems = u.gems || 0, cubes = u.cubes || 0;
-      if (gems > 0 || cubes > 0) {
-        const cy = py - uu * 9.6, n = gems > 0 ? gems : cubes;
-        ctx.fillStyle = gems > 0 ? '#c35bff' : '#ffd23a';
+      ctx.font = '900 ' + Math.round(uu * 2.4) + 'px ' + FT;
+      ctx.lineWidth = uu * 0.8; ctx.strokeStyle = INK; ctx.fillStyle = colorOf(u);
+      ctx.strokeText(u.name, px, nameY); ctx.fillText(u.name, px, nameY);
+      /* Kristalle/Wuerfel links neben dem Namen */
+      const extra = (u.gems || 0) > 0 ? u.gems : (u.cubes || 0);
+      if (extra > 0) {
+        const nw = measureName(u.name, uu);
+        const ix = px - nw / 2 - uu * 2.6;
+        ctx.fillStyle = (u.gems || 0) > 0 ? '#c35bff' : '#ffd23a';
         ctx.strokeStyle = INK; ctx.lineWidth = uu * 0.4;
         ctx.beginPath();
-        if (gems > 0) { ctx.moveTo(px - uu * 1.6, cy); ctx.lineTo(px, cy - uu * 1.6); ctx.lineTo(px + uu * 1.6, cy); ctx.lineTo(px, cy + uu * 1.6); }
-        else { ctx.rect(px - uu * 1.3, cy - uu * 1.3, uu * 2.6, uu * 2.6); }
+        if ((u.gems || 0) > 0) { ctx.moveTo(ix - uu * 1.2, nameY); ctx.lineTo(ix, nameY - uu * 1.2); ctx.lineTo(ix + uu * 1.2, nameY); ctx.lineTo(ix, nameY + uu * 1.2); }
+        else { ctx.rect(ix - uu * 1, nameY - uu * 1, uu * 2, uu * 2); }
         ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#ffffff'; ctx.strokeText(String(n), px + uu * 2.8, cy); ctx.fillText(String(n), px + uu * 2.8, cy);
+        ctx.font = '900 ' + Math.round(uu * 2.2) + 'px ' + FT;
+        ctx.fillStyle = '#ffffff'; ctx.lineWidth = uu * 0.6; ctx.strokeStyle = INK;
+        ctx.strokeText(String(extra), ix - uu * 2.8, nameY); ctx.fillText(String(extra), ix - uu * 2.8, nameY);
+        ctx.font = '900 ' + Math.round(uu * 2.4) + 'px ' + FT;
+      }
+      /* Lebensbalken (groesser, Zahl lesbar) */
+      drawHpBar(u, px - bw / 2, barY, bw, bh, uu);
+      /* Munition: drei Segmente unter dem Balken, nur eigener Kaempfer */
+      if (it.own) {
+        for (let i = 0; i < 3; i++) {
+          const fill = U.clamp((u.ammo || 0) - i, 0, 1);
+          const sw = bw / 3 - uu * 0.5, sx = px - bw / 2 + i * (bw / 3) + uu * 0.25;
+          ctx.fillStyle = INK; ctx.fillRect(sx - uu * 0.2, ammoY - uu * 0.7, sw + uu * 0.4, uu * 1.4);
+          ctx.fillStyle = '#7fe0ff'; ctx.fillRect(sx, ammoY - uu * 0.5, sw * fill, uu * 1);
+        }
+        /* Super-Balken darunter */
+        const sc = U.clamp(u.superCharge || 0, 0, 1);
+        ctx.fillStyle = INK; ctx.fillRect(px - bw / 2 - uu * 0.3, t0 + uu * 7.2, bw + uu * 0.6, uu * 1.3);
+        ctx.fillStyle = sc >= 1 ? '#ffe46b' : '#ffae1a';
+        ctx.fillRect(px - bw / 2, t0 + uu * 7.55, bw * sc, uu * 0.6);
+      } else if ((u.superCharge || 0) >= 1) {
+        ctx.fillStyle = '#ffe46b'; ctx.strokeStyle = INK; ctx.lineWidth = uu * 0.4;
+        ctx.beginPath(); ctx.arc(px + bw / 2 + uu * 1.4, barY + bh / 2, uu * 0.9, 0, U.TAU); ctx.fill(); ctx.stroke();
       }
     }
 
     /* Strukturen: Tresor, Geschuetz, Kiste */
     for (const s of sim.structures) {
-      if (!s.alive || s.maxHp == null) continue;
+      if (!s.alive || s.maxHp == null || s.kind === 'box') continue;
       const p = R.project(s.x, s.y, 1.6);
       if (!p || !p.visible) continue;
-      if (s.kind === 'box') continue;
       const f = U.clamp(s.hp / s.maxHp, 0, 1);
-      const w = uu * 12, hgt = uu * 1.4;
+      const w = uu * 14, hgt = uu * 2;
       ctx.fillStyle = INK; ctx.fillRect(p.x - w / 2 - uu * 0.4, p.y - uu * 0.4, w + uu * 0.8, hgt + uu * 0.8);
       ctx.fillStyle = s.team === local.team ? OWN : FOE;
       ctx.fillRect(p.x - w / 2, p.y, w * f, hgt);
-      ctx.fillStyle = '#ffffff'; ctx.lineWidth = uu * 0.5; ctx.strokeStyle = INK;
       const label = s.kind === 'safe' ? 'Tresor' : s.kind === 'turret' ? 'Geschütz' : '';
-      if (label) { ctx.strokeText(label, p.x, p.y - uu * 1.6); ctx.fillText(label, p.x, p.y - uu * 1.6); }
+      if (label) {
+        ctx.font = '900 ' + Math.round(uu * 2.2) + 'px ' + FT;
+        ctx.fillStyle = '#ffffff'; ctx.strokeStyle = INK; ctx.lineWidth = uu * 0.5;
+        ctx.strokeText(label, p.x, p.y - uu * 1.8); ctx.fillText(label, p.x, p.y - uu * 1.8);
+      }
     }
 
     /* Schadens- und Heilzahlen: steigen auf und verblassen */
@@ -457,7 +513,7 @@
       ctx.fillStyle = b.heal ? '#7dff9e' : '#ffffff';
       ctx.strokeStyle = INK;
       const txt = (b.heal ? '+' : '') + Math.round(b.amount);
-      const yy = p.y - uu * 4 - age * uu * 7;
+      const yy = p.y - uu * 6 - age * uu * 7;
       ctx.strokeText(txt, p.x, yy);
       ctx.fillText(txt, p.x, yy);
     }
