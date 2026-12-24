@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Krawall Arena</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1a1038">
+<meta name="screen-orientation" content="landscape">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="assets/icon-192.png">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/hud.css">
+<link rel="stylesheet" href="css/controls.css">
+<link rel="stylesheet" href="css/ui.css">
+</head>
+<body>
+<div id="safe-probe"></div>
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <canvas id="overlay"></canvas>
+  <div id="hud" class="layer"></div>
+  <div id="controls" class="layer"></div>
+  <div id="ui" class="layer"></div>
+  <div id="modal" class="layer"></div>
+  <div id="boot" class="layer">
+    <div class="boot-logo">KRAWALL<br><span>ARENA</span></div>
+    <div class="boot-bar"><i id="boot-fill"></i></div>
+    <div id="boot-text">Lade ...</div>
+  </div>
+</div>
+
+<!-- Reihenfolge ist wichtig. tools/build.js liest genau diese Liste und baut daraus dist/index.html -->
+<script src="vendor/three.min.js"></script>
+<!-- Kern (Manager) -->
+<script src="js/core/ka.js"></script>
+<script src="js/core/viewport.js"></script>
+<!-- Daten -->
+<script src="js/data/brawlers.js"></script>
+<script src="js/data/skins.js"></script>
+<script src="js/data/maps.js"></script>
+<!-- Simulation (H1) -->
+<script src="js/sim/physics.js"></script>
+<script src="js/sim/combat.js"></script>
+<script src="js/sim/abilities.js"></script>
+<script src="js/sim/sim.js"></script>
+<!-- Modi + KI (H2) -->
+<script src="js/sim/modes/modes.js"></script>
+<script src="js/sim/modes/gemgrab.js"></script>
+<script src="js/sim/modes/showdown.js"></script>
+<script src="js/sim/modes/ball.js"></script>
+<script src="js/sim/modes/heist.js"></script>
+<script src="js/sim/modes/knockout.js"></script>
+<script src="js/ai/nav.js"></script>
+<script src="js/ai/bot.js"></script>
+<script src="js/ai/matchmaking.js"></script>
+<!-- 3D-Welt (H3) -->
+<script src="js/render/textures.js"></script>
+<script src="js/render/gfx.js"></script>
+<script src="js/render/world.js"></script>
+<script src="js/render/vfx.js"></script>
+<script src="js/render/projectiles.js"></script>
+<script src="js/render/renderer.js"></script>
+<!-- 3D-Figuren + Audio (H4) -->
+<script src="js/characters/parts.js"></script>
+<script src="js/characters/models.js"></script>
+<script src="js/characters/characters.js"></script>
+<script src="js/characters/portraits.js"></script>
+<script src="js/characters/menuscene.js"></script>
+<script src="js/audio/audio.js"></script>
+<script src="js/audio/sfx.js"></script>
+<script src="js/audio/music.js"></script>
+<!-- Eingabe (H1) -->
+<script src="js/input/input.js"></script>
+<!-- Fortschritt + Menues (H5) -->
+<script src="js/meta/save.js"></script>
+<script src="js/meta/progress.js"></script>
+<script src="js/meta/shop.js"></script>
+<script src="js/meta/quests.js"></script>
+<script src="js/ui/icons.js"></script>
+<script src="js/ui/ui.js"></script>
+<script src="js/ui/screens.js"></script>
+<!-- HUD (H2) -->
+<script src="js/ui/hud.js"></script>
+<!-- App-Ablauf (Manager) -->
+<script src="js/main.js"></script>
+</body>
+</html>
