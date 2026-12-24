@@ -167,7 +167,7 @@ KA.Modes.gemgrab = {
 Modus beendet per `sim.end({ winnerTeam, reason, placements? })` (H1 stellt `sim.end` bereit und ergaenzt Statistik + MVP).
 
 - **Kristalljagd** 3v3: Mine spuckt alle 7 s einen Kristall; Team mit >= 10 und Vorsprung startet 15-s-Countdown; Tod laesst Kristalle fallen.
-- **Letzter Krawall** (showdown) 10 Einzelspieler: Kisten -> Kraftwuerfel, Gas ab 25 s, Rang zaehlt, kein Respawn.
+- **Letzter Krawall** (showdown) 10 Einzelspieler: Kisten -> Kraftwuerfel, Gas ab 60 s, Rang zaehlt, kein Respawn. Scheidet der Spieler aus, beendet main.js das Match nach 2,5 s (reason 'out').
 - **Krawallball** (ball) 3v3: Ball tragen (kein Angriff), Angriff = Schuss, Super = harter Schuss; 2 Tore gewinnen; danach Verlaengerung ohne Mauern.
 - **Tresorknacker** (heist) 3v3: gegnerischen Tresor zerstoeren, sonst mehr Rest-Prozent.
 - **K.O.-Runde** (knockout) 3v3: kein Respawn, Best of 3 Runden, Gas nach 40 s.

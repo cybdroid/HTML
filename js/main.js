@@ -107,7 +107,7 @@
     if (cfg.autoPlay) local.isBot = true;
     App.sim = sim; App.localId = local.id; App.match = Object.assign({ autoPlay: false }, cfg, { mode: mode.id, mapId: setup.mapId, brawlerId });
     App.bots = KA.BotManager.create(sim);
-    App.result = null; App.paused = false; App.endT = 0; App.acc = 0;
+    App.result = null; App.paused = false; App.endT = 0; App.outT = 0; App.acc = 0;
     KA.UI.hideAll();
     KA.MenuScene.hide();
     KA.Renderer.startMatch(sim, App.localId);
@@ -201,6 +201,14 @@
     const alpha = App.paused ? 1 : KA.util.clamp(App.acc / DT, 0, 1);
     KA.Renderer.render(alpha, App.paused ? 0 : dt * App.speed, aim);
     KA.HUD.update(alpha, App.paused ? 0 : dt);
+    // Showdown: nach dem Ausscheiden kurz zusehen, dann direkt zum Ergebnis (Platz steht schon fest)
+    if (!sim.result && !App.paused && sim.mode.id === 'showdown' && !local.alive) {
+      App.outT += dt;
+      if (App.outT > 2.5) {
+        const leader = sim.units.find(u => u.alive);
+        sim.end({ winnerTeam: leader ? leader.team : -1, reason: 'out' });
+      }
+    }
     if (sim.result && !App.paused) {
       App.endT += dt;
       if (App.endT > 3.2) finishMatch(sim.result);   // Sieges-/Niederlagen-Jubel ausspielen lassen
