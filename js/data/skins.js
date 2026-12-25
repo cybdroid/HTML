@@ -93,13 +93,13 @@
     ],
     zack: [
       skin('default', 'Schattenkurier', 0,
-        { skin: '#e8b890', skin2: '#ffd0a8', main: '#23263a', accent: '#27f5a4', hair: '#14151f', dark: '#0a0b12', glow: '#27f5a4', metal: '#c8d2dc' },
+        { skin: '#4a3f55', skin2: '#5d4d6a', main: '#23263a', accent: '#27f5a4', hair: '#14151f', dark: '#0a0b12', glow: '#27f5a4', metal: '#c8d2dc' },
         { hood: true, bag: true, blades: 'neon' }),
       skin('neonfuchs', 'Neonfuchs', 150,
-        { skin: '#f0c09a', skin2: '#ffd8b8', main: '#4b1fa0', accent: '#ff3bd4', hair: '#ff3bd4', dark: '#1a0a33', glow: '#ff3bd4', metal: '#e8c8ff' },
+        { skin: '#4a3a5c', skin2: '#5d4a72', main: '#4b1fa0', accent: '#ff3bd4', hair: '#ff3bd4', dark: '#1a0a33', glow: '#ff3bd4', metal: '#e8c8ff' },
         { hood: true, bag: true, blades: 'pink' }),
       skin('mitternacht', 'Mitternacht', 300,
-        { skin: '#d8ae88', skin2: '#e8c4a4', main: '#0d0f1f', accent: '#c8d2ff', hair: '#050610', dark: '#050610', glow: '#c8d2ff', metal: '#dfe6ff' },
+        { skin: '#2e2a3e', skin2: '#3d3850', main: '#0d0f1f', accent: '#c8d2ff', hair: '#050610', dark: '#050610', glow: '#c8d2ff', metal: '#dfe6ff' },
         { hood: true, bag: false, blades: 'neon', mask: true })
     ],
     donna: [

@@ -50,7 +50,7 @@
     Gfx.toonGradient = toonGradient;
 
     // Kontextverlust: Browser erlauben die Wiederherstellung, danach werden geteilte GPU-Objekte neu hochgeladen
-    el.addEventListener('webglcontextlost', e => { e.preventDefault(); Gfx.contextLost = true; });
+    el.addEventListener('webglcontextlost', e => { e.preventDefault(); Gfx.contextLost = true; if (KA.App && KA.App.setPaused) KA.App.setPaused(true); });
     el.addEventListener('webglcontextrestored', () => {
       Gfx.contextLost = false;
       toonCache.forEach(m => m.dispose());

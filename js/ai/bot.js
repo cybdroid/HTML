@@ -14,6 +14,8 @@
   /* Angriffsarten ohne Sichtlinienpruefung (Wurf, Nahkampf, Sprung, Dash) */
   const NO_LOS = { melee: true, dash: true, lob: true, leap: true, slam: true };
 
+  /* Bot-Stellschrauben (Reaktion, Zielfehler, Feuerpause) kommen aus KA.Matchmaking.TUNE */
+  const T = () => KA.Matchmaking.TUNE;
   const DV = { x: 0, y: 0 };
   const ZERO = { x: 0, y: 0 };
 
@@ -48,7 +50,7 @@
           mx: 0, my: 0,
           path: null, pathGoal: null, pathT: 0, wp: 0,
           target: null, targetKey: null, reactT: 0,
-          range: 6, speed: 12, aimErr: 0.04 + (1 - u.skill) * 0.2,
+          range: 6, speed: 12, aimErr: T().aimBase + (1 - u.skill) * T().aimSpan,
           wantFire: false, wantSuper: false, wantGadget: false,
           superTgt: null, superRange: 6,
           holdT: 0, superHold: 0, gadgetT: 0,
@@ -63,7 +65,7 @@
        * oder man selbst gerade getroffen wird. Sonst weicht man aus. */
       function sdGate(u, e) {
         const hu = u.hp / u.maxHp, he = e.hp / e.maxHp;
-        if ((u.hurtT || 0) > 0.5) return true;
+        if ((u.hurtT || 0) > 0 && u.skill >= T().sdRespondSkill) return true;   // schwache Bots wehren sich nicht sofort
         if (he <= 0.45) return true;
         if (hu - he >= 0.25) return true;
         if ((u.cubes || 0) - (e.cubes || 0) >= 2) return true;
@@ -79,6 +81,8 @@
         for (const q of list) {
           const d = Math.hypot(q.x - u.x, q.y - u.y);
           if (d >= bd) continue;
+          const gz = sim.modeState && sim.modeState.gas;
+          if (gz && gz.on && !(q.x > gz.x0 && q.x < gz.x1 && q.y > gz.y0 && q.y < gz.y1)) continue;
           let ok = true;
           for (const e of sim.units) {
             if (!e.alive || e.team === u.team) continue;
@@ -108,7 +112,7 @@
         for (const s of sim.structures) {
           if (!s.alive || s.team === u.team) continue;
           const d = Math.hypot(s.x - u.x, s.y - u.y);
-          if (d < sd) { sd = d; sb = s; }
+          if (d < sd && (NO_LOS[(u.def || KA.BRAWLERS[u.brawlerId]).attack.kind] || sim.lineOfSight(u.x, u.y, s.x, s.y))) { sd = d; sb = s; }
         }
         if (sb && sd < range * 1.1) return { ref: sb, isStruct: true, d: sd };
         return null;
@@ -153,6 +157,16 @@
         return followPath(u, b, gx, gy);
       }
 
+      /* Bemerkt der Bot diesen Beschuss rechtzeitig? Je Schuetze fuer 0,6 s gewuerfelt, abhaengig vom Koennen.
+       * Ohne das wichen alle Bots jedem Schuss perfekt aus und man traf sie kaum. */
+      function notices(u, b, ownerId) {
+        const memo = b.dodgeMemo || (b.dodgeMemo = new Map());
+        let m = memo.get(ownerId);
+        if (!m) { m = { t: -1, yes: false }; memo.set(ownerId, m); }
+        if (sim.time > m.t) { m.t = sim.time + 0.6; m.yes = rng.next() < T().dodgeBase + T().dodgeSpan * u.skill; }
+        return m.yes;
+      }
+
       /* Ausweichen: Geschosse fliegen auf uns zu, Wurfziele, Feuer- und Warnflaechen */
       function dodge(u, b) {
         let dx = 0, dy = 0;
@@ -168,7 +182,7 @@
           if (along < 0 || along > 4) continue;
           const px = rx - ux * along, py = ry - uy * along;
           const pd = Math.hypot(px, py);
-          if (pd > (p.r || 0.2) + (u.r || 0.4) + 0.35) continue;
+          if (pd > (p.r || 0.2) + (u.r || 0.4) + 0.35 || !notices(u, b, p.ownerId)) continue;
           if (pd < 0.05) { dx += -uy * b.side; dy += ux * b.side; }
           else { dx += px / pd * 1.4; dy += py / pd * 1.4; }
         }
@@ -177,7 +191,7 @@
           const l = lobs[i];
           if (l.team === u.team) continue;
           const ld = Math.hypot(u.x - l.x1, u.y - l.y1);
-          if (ld < (l.radius || 1.3) + 0.6) {
+          if (ld < (l.radius || 1.3) + 0.6 && notices(u, b, l.ownerId)) {
             const k = ld < 0.05 ? 0 : 1 / ld;
             dx += (u.x - l.x1) * k * 1.2 + (ld < 0.05 ? b.side : 0);
             dy += (u.y - l.y1) * k * 1.2;
@@ -188,7 +202,7 @@
           const a = ar[i];
           if (a.team === u.team || !(a.kind === 'fire' || a.kind === 'warn' || a.kind === 'gas')) continue;
           const ad = Math.hypot(u.x - a.x, u.y - a.y);
-          if (ad < (a.r || 1) + 0.3 && ad > 0.05) {
+          if (ad < (a.r || 1) + 0.3 && ad > 0.05 && (a.kind !== 'warn' || notices(u, b, a.ownerId))) {
             dx += (u.x - a.x) / ad; dy += (u.y - a.y) / ad;
           }
         }
@@ -219,6 +233,22 @@
 
       function hpF0(u) { return u.hp / u.maxHp; }
 
+      function gasOn() { return !!(sim.modeState && sim.modeState.gas && sim.modeState.gas.on); }
+      function gasOut(u) {
+        const g = sim.modeState.gas, m = 1.5;
+        return u.x < g.x0 + m || u.x > g.x1 - m || u.y < g.y0 + m || u.y > g.y1 - m;
+      }
+
+      /* Modusziel vor Zweikampf: Ball immer, Angriff/Kristall ausserhalb der Reichweite, Verstecken nur bei Countdown oder 5+ Kristallen */
+      function modeGoalFirst(u, obj, d) {
+        const dObj = Math.hypot(obj.x - u.x, obj.y - u.y);
+        if (obj.kind === 'ball') return true;
+        if (obj.kind === 'hide') return (u.gems || 0) >= 5 || !!(sim.modeState && sim.modeState.cd && sim.modeState.cd.team === u.team);
+        if (obj.kind === 'attack') return d > 3.5;
+        if (obj.kind === 'gem') return d > 3.5 && dObj < 7;
+        return false;
+      }
+
       function think(u, b) {
         const def = u.def || KA.BRAWLERS[u.brawlerId];
         const att = def.attack, sup = def.super;
@@ -240,7 +270,7 @@
         const key = tgt ? (tgt.isStruct ? 's' : 'u') + tgt.ref.id : null;
         if (key !== b.targetKey) {
           b.targetKey = key;
-          b.reactT = !key ? 0 : tgt.isStruct ? 0.15 : (0.42 - 0.3 * u.skill) + rng.next() * 0.12;
+          b.reactT = !key ? 0 : tgt.isStruct ? 0.15 : (T().reactBase - T().reactSpan * u.skill) + rng.next() * 0.12;
         }
         b.target = tgt;
         const d = tgt ? tgt.d : 99;
@@ -286,6 +316,9 @@
             }
             mv = steerTo(u, b, goal.x, goal.y, 0.6);
           }
+        } else if (gasOn() && gasOut(u)) {
+          const gz = sim.modeState.gas;
+          mv = steerTo(u, b, (gz.x0 + gz.x1) / 2, (gz.y0 + gz.y1) / 2, 0.5);
         } else if (sd && b.heal) {
           /* Zum Heilen ins Gebuesch; im Gebuesch stehen bleiben (Regeneration) */
           if (sim.map.get(Math.floor(u.x), Math.floor(u.y)) === KA.T.BUSH) mv = ZERO;
@@ -308,6 +341,8 @@
           } else if (tgt) {
             mv = steerTo(u, b, u.x + (u.x - tgt.ref.x) * 2, u.y + (u.y - tgt.ref.y) * 2, 0.5);
           }
+        } else if (!sd && obj && !b.retreat && modeGoalFirst(u, obj, d)) {
+          mv = steerTo(u, b, obj.x, obj.y, obj.kind === 'attack' ? range * 0.7 : 0.4);
         } else if (tgt && !tgt.isStruct) {
           const pref = Math.max(1.4, Math.min(range * 0.95, range * (RATIO[cls] || 0.5)));
           if (d > pref + 1.0) {
@@ -412,7 +447,7 @@
         }
         if (b.wantFire && b.holdT <= 0 && u.ammo >= 1) {
           const ok = sim.fireAttack(u.id, aimFor(u, b, b.target, b.range, b.speed));
-          b.holdT = ok ? (0.04 + (1 - u.skill) * 0.28) * (0.6 + rng.next() * 0.8) : 0.12;
+          b.holdT = ok ? (T().holdBase + (1 - u.skill) * T().holdSpan) * (0.6 + rng.next() * 0.8) : 0.12;
         }
       }
 

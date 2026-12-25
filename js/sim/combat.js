@@ -27,6 +27,7 @@
       const dmg = Math.min(target.hp, amount);
       target.hp -= amount;
       sim.emit('damage', { targetId: target.id, srcId: src ? src.id : null, amount: Math.round(amount), x: target.x, y: target.y, dmgType: opts.type || 'attack' });
+      if (killer && killer.stats) killer.stats.damage += dmg;   // Tresor/Kisten zaehlen in der Statistik (S1-14)
       if (target.hp <= 0) C.structureDeath(sim, target, killer);
       return dmg;
     }
@@ -63,16 +64,19 @@
     return src.ownerId != null ? sim.unitById(src.ownerId) : null;
   };
 
-  /* Super-Ladung: src laedt amount je Treffer auf einen GEGNER; Strukturen nur mit halbem Wert. amount 0 = laedt nicht. */
+  /* Super-Ladung: src laedt amount je wirksamem Treffer auf einen GEGNER (S1-06); Strukturen nur mit halbem Wert.
+   * amount 0 = laedt nicht. Meldet 'superReady' genau beim Uebergang auf volle Ladung (S1-11). */
   C.charge = function (sim, src, amount, target) {
     if (!src || src.brawlerId === undefined || !(amount > 0) || !target || target.team === src.team) return;
-    if (target.brawlerId !== undefined && !target.alive) return;
     const a = target.brawlerId === undefined ? amount * 0.5 : amount;
-    src.superCharge = Math.min(1, src.superCharge + a);
+    const before = src.superCharge;
+    src.superCharge = Math.min(1, before + a);
+    if (before < 1 && src.superCharge >= 1 && sim) sim.emit('superReady', { unitId: src.id });
   };
 
-  /* Statuseffekte. kind: slow | stun | freeze | shield | speed | cloak | burn */
-  C.applyStatus = function (u, kind, time, mul) {
+  /* Statuseffekte. kind: slow | stun | freeze | shield | speed | cloak | burn.
+   * Meldet 'status' genau dann, wenn der Effekt vorher nicht aktiv war (S1-11). */
+  function applyStatusRaw(u, kind, time, mul) {
     time = time || 0;
     switch (kind) {
       case 'slow': u.slowMul = Math.min(u.slowMul < 1 ? u.slowMul : 1, mul == null ? 0.5 : mul); u.slowT = Math.max(u.slowT, time); break;
@@ -84,24 +88,44 @@
       case 'burn': u.burnT = Math.max(u.burnT, time); break;
     }
     return u;
+  }
+  C.applyStatus = function (u, kind, time, mul) {
+    const was = kind === 'slow' ? u.slowT : kind === 'stun' ? u.stunT : kind === 'freeze' ? u.frozenT : kind === 'shield' ? u.shieldT
+      : kind === 'speed' ? u.speedT : kind === 'cloak' ? u.cloakT : kind === 'burn' ? u.burnT : 0;
+    applyStatusRaw(u, kind, time, mul);
+    if (!(was > 0) && C._cur) C._cur.emit('status', { unitId: u.id, status: kind });
+    return u;
   };
 
-  /* Tod: Respawn-Zeit, Statistik, Edelsteine fallen lassen, Modus-Hook, Zack-Sternkraft */
+  /* Tod: Respawn-Zeit, Statistik, Kristalle (alle) und Kraftwuerfel (Showdown) fallen lassen, Modus-Hook.
+   * Laufende Salven enden; bereits angekuendigte Einschlaege (sim.delayed) kommen trotzdem an (S1-07). */
   C.die = function (sim, u, killer) {
     if (!u.alive) return;
     u.alive = false; u.hp = 0; u.air = null; u.dash = null; u.z = 0;
+    u.salvo = null; u.busyT = 0; u.attackBuf = 0; u.bufAim = null;
     u.deathOrder = ++sim._deaths;
     u.stats.deaths++;
     const respawnOn = !!sim.mode.respawn;
     u.respawnT = respawnOn ? (sim.mode.respawnTime || 3) : 0;
     if (killer && killer !== u && killer.team !== u.team) killer.stats.kills++;
-    const n = Math.min(u.gems, 12);
+    // Alle Kristalle fallen lassen (nicht nur 12, S1-21)
+    const n = u.gems;
     for (let i = 0; i < n; i++) {
       const a = (i / Math.max(1, n)) * U.TAU + sim.rng.range(0, 0.5);
       const d = sim.rng.range(0.6, 1.4);
       sim.spawnPickup({ kind: 'gem', x: u.x + Math.cos(a) * d, y: u.y + Math.sin(a) * d, z: 0, throwFrom: { x: u.x, y: u.y } });
     }
     u.gems = 0;
+    // Showdown: ein Besiegter laesst die Haelfte seiner Kraftwuerfel fallen (aufgerundet, mind. 1)
+    if (sim.mode.id === 'showdown' && u.cubes > 0) {
+      const k = Math.min(u.cubes, Math.max(1, Math.ceil(u.cubes / 2)));
+      for (let i = 0; i < k; i++) {
+        const a = (i / k) * U.TAU + sim.rng.range(0, 0.5), d = sim.rng.range(0.6, 1.4);
+        sim.spawnPickup({ kind: 'cube', x: u.x + Math.cos(a) * d, y: u.y + Math.sin(a) * d, z: 0, throwFrom: { x: u.x, y: u.y } });
+      }
+      u.cubes -= k;
+      u.cubeMul = 1 + 0.1 * u.cubes;
+    }
     sim.emit('death', { unitId: u.id, killerId: killer ? killer.id : null, x: u.x, y: u.y });
     if (killer && killer !== u && killer.team !== u.team && killer.def.star.kind === 'killHeal' && killer.level >= KA.STAR_LEVEL) {
       C.heal(sim, killer, killer.def.star.heal, killer);
@@ -125,16 +149,16 @@
       if (d > r + v.r) continue;
       const dd = Math.max(0.001, d);
       const knock = opts && opts.knock ? { dx: (v.x - x) / dd, dy: (v.y - y) / dd, dist: opts.knock } : null;
-      C.damage(sim, v, dmg, src, { knock, status: opts && opts.status, type: opts && opts.type, revealOnHit: false });
-      if (opts && opts.chg) C.charge(sim, C.ownerOf(sim, src), opts.chg, v);
+      const dealt = C.damage(sim, v, dmg, src, { knock, status: opts && opts.status, type: opts && opts.type, revealOnHit: false });
+      if (dealt > 0 && opts && opts.chg) C.charge(sim, C.ownerOf(sim, src), opts.chg, v);   // nur wirksame Treffer (S1-06)
       n++;
     }
     if (opts && opts.structures) {
       for (const s of sim.structures) {
         if (s.team === team || !s.alive) continue;
         if (Math.hypot(s.x - x, s.y - y) > r + s.r) continue;
-        C.damage(sim, s, dmg, src, { type: opts.type });
-        if (opts.chg) C.charge(sim, C.ownerOf(sim, src), opts.chg, s);
+        const dealt = C.damage(sim, s, dmg, src, { type: opts.type });
+        if (dealt > 0 && opts.chg) C.charge(sim, C.ownerOf(sim, src), opts.chg, s);
         n++;
       }
     }
@@ -171,7 +195,7 @@
       pierce: !!o.pierce, bounces: o.bounces || 0, bounceRange: o.bounceRange || 4,
       breaksWalls: !!o.breaksWalls, knock: o.knock || 0, status: o.status || null, chg: o.chg || 0,
       dmgType: o.dmgType || 'attack', split: o.split || null, onHit: o.onHit || null,
-      hitIds: [], dead: false
+      hitIds: o.hit ? o.hit.slice() : [], dead: false, rg: o.rg || null
     };
     if (o.vx != null) { p.vx = o.vx; p.vy = o.vy; p.speed = Math.hypot(p.vx, p.vy); }
     sim.projectiles.push(p);
@@ -226,6 +250,7 @@
         continue;
       }
       p.x = ex; p.y = ey; p.traveled += len;
+      if (p.rg) p.r = U.lerp(p.rg[0], p.rg[1], U.clamp(p.traveled / Math.max(0.01, p.range), 0, 1));
       checkProjHits(sim, p);
       if (p.dead) continue;
       if (p.traveled >= p.range - 1e-6) endProj(sim, p, 'range');
@@ -245,7 +270,8 @@
     for (const v of sim.units) {
       if (!v.alive || v.air || p.hitIds.indexOf(v.id) >= 0) continue;
       if (v.team === p.team && !friendly) continue;
-      if (v.team !== p.team && !sim.canSee(p.team, v)) continue;   // Gebuesch/Tarnung: Treffer nur auf Sichtbares
+      if (v.team !== p.team && v.cloakT > 0 && v.revealT <= 0) continue;   // Tarnung verdeckt; Gebuesch nicht (S1-04)
+      if (!P.lineClear(sim.map, p.px, p.py, v.x, v.y)) continue;           // Wand verdeckt (S1-10)
       const d = U.segDist(v.x, v.y, p.px, p.py, p.x, p.y);
       if (d < p.r + v.r) hitsList.push({ t: v, d: Math.hypot(v.x - p.px, v.y - p.py) });
     }
@@ -275,9 +301,10 @@
       let dmg = p.dmg;
       if (p.dmgMin != null) dmg = U.lerp(p.dmgMin, p.dmg, U.clamp(p.traveled / Math.max(0.01, p.range), 0, 1));
       const knock = p.knock > 0 ? { dx: dx / dd, dy: dy / dd, dist: p.knock } : null;
-      if (dmg > 0) C.damage(sim, target, dmg, owner || p, { knock, status: p.status, type: p.dmgType });
+      let dealt = 0;
+      if (dmg > 0) dealt = C.damage(sim, target, dmg, owner || p, { knock, status: p.status, type: p.dmgType });
       else if (p.status && target.brawlerId !== undefined) C.applyStatus(target, p.status.kind, p.status.time, p.status.mul);
-      if (p.chg && owner) C.charge(sim, owner, p.chg, target);
+      if (dealt > 0 && p.chg && owner) C.charge(sim, owner, p.chg, target);   // nur wirksame Treffer laden (S1-06)
     }
     if (p.onHit) p.onHit(sim, p, target);
     if (p.split && !p.pierce) splitProj(sim, p, p.x, p.y);
@@ -314,7 +341,7 @@
       C.spawnProjectile(sim, {
         ownerId: p.ownerId, team: p.team, kind: 'split', style: s.style || 'shardSmall',
         x, y, angle: a, speed: s.speed || 12, r: 0.15, range: s.range || 2.6, dmg: s.dmg || 0,
-        dmgType: p.dmgType, status: p.status, pierce: false, chg: s.chg || 0
+        dmgType: p.dmgType, status: p.status, pierce: false, chg: s.chg || 0, hit: p.hitIds
       });
       sim.emit('shot', { unitId: p.ownerId, style: s.style || 'shardSmall', x, y, angle: a });
     }
@@ -344,11 +371,16 @@
         a.tickT -= 0.4;
         const src = sim.unitById(a.ownerId) || null;
         for (const v of sim.units) {
-          if (v.team === a.team || !v.alive) continue;
+          if (v.team === a.team || !v.alive || v.air) continue;
           if (Math.hypot(v.x - a.x, v.y - a.y) > a.r + v.r) continue;
           C.damage(sim, v, a.dps * 0.4, src, { type: 'fire', revealOnHit: false });
           C.applyStatus(v, 'burn', 0.5);
           if (a.status) C.applyStatus(v, a.status.kind, a.status.time, a.status.mul);
+        }
+        for (const s of sim.structures) {   // Pfuetzen schaden auch Tresoren und Kisten (S1-20)
+          if (s.team === a.team || !s.alive) continue;
+          if (Math.hypot(s.x - a.x, s.y - a.y) > a.r + s.r) continue;
+          C.damage(sim, s, a.dps * 0.4, src, { type: 'fire' });
         }
       } else if (a.kind === 'heal' && a.tickT >= 0.2) {
         a.tickT -= 0.2;
@@ -361,7 +393,7 @@
       } else if (a.kind === 'ice' && a.tickT >= 0.2) {
         a.tickT -= 0.2;
         for (const v of sim.units) {
-          if (v.team === a.team || !v.alive) continue;
+          if (v.team === a.team || !v.alive || v.air) continue;
           if (Math.hypot(v.x - a.x, v.y - a.y) > a.r + v.r) continue;
           C.applyStatus(v, 'slow', 0.35, a.status && a.status.mul != null ? a.status.mul : 0.4);
         }

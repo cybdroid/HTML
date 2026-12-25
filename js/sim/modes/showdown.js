@@ -36,6 +36,7 @@
         if (sim.map.get(x, y) === KA.T.BUSH) st.bushes.push({ x: x + 0.5, y: y + 0.5 });
       }
       M.gasReset(st.gas);
+      st.gasCfg = Object.assign({}, GAS, M.gasCenter(sim));
       for (const k of M.markers(sim, 'K')) {
         sim.spawnStructure({ kind: 'box', team: -1, ownerId: null, x: k.x, y: k.y, r: 0.6, hp: BOX_HP, maxHp: BOX_HP });
       }
@@ -45,7 +46,7 @@
     tick(sim, dt) {
       if (sim.result) return;
       const st = sim.modeState;
-      M.gasTick(sim, st.gas, dt, GAS);
+      M.gasTick(sim, st.gas, dt, st.gasCfg);
       const alive = sim.units.filter(u => u.alive);
       if (alive.length === 1) finish(sim, st, alive[0]);
       else if (alive.length === 0) finish(sim, st, null);
@@ -102,7 +103,7 @@
     /* Ziel fuer die KI: Gas meiden, Kraftwuerfel holen, Kisten knacken, sonst in die Mitte */
     objective(sim, unit) {
       const st = sim.modeState;
-      if (st.gas.on && !M.gasInside(st.gas, unit.x, unit.y)) return { x: GAS.cx, y: GAS.cy, kind: 'gas', weight: 2 };
+      if (st.gas.on && !M.gasInside(st.gas, unit.x, unit.y)) return { x: st.gasCfg.cx, y: st.gasCfg.cy, kind: 'gas', weight: 2 };
       let pick = null, pd = 1e9;
       for (const p of sim.pickups) {
         if (p.kind !== 'cube') continue;
@@ -120,7 +121,7 @@
       /* Ohne Kiste: Deckungspunkt im Gebuesch, weit weg vom Rest der Gruppe (keine Mitte-Stroemung) */
       let c = st.cover[unit.id];
       if (!c || sim.time >= c.t || U.dist(unit.x, unit.y, c.x, c.y) < 1.5) {
-        c = { x: GAS.cx, y: GAS.cy, t: sim.time + 14 };
+        c = { x: st.gasCfg.cx, y: st.gasCfg.cy, t: sim.time + 14 };
         const list = st.bushes;
         for (let i = 0; i < 12 && list.length; i++) {
           const q = list[Math.floor(sim.rng.next() * list.length)];

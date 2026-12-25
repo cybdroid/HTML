@@ -60,7 +60,7 @@
     else if (difficulty === 'leicht') base = 0.25;
     else if (difficulty === 'mittel') base = 0.5;
     else if (difficulty === 'schwer') base = 0.85;
-    else base = 0.2 + trophies / 1400;
+    else base = TUNE.baseSkill + trophies / TUNE.trophyDiv;
     base += (rng.next() - 0.5) * 0.16;
     return KA.util.clamp(base, 0.12, 0.97);
   }
@@ -70,9 +70,29 @@
     return list && list.length ? rng.pick(list).id : 'default';
   }
 
+  /* Schwierigkeit: alle Stellschrauben an dieser einen Stelle.
+   * k = 1 bei 0 Trophaeen, 0 ab easeTrophies. Verbuendete werden staerker, Gegner schwaecher (Skill, Level). */
+  const TUNE = {
+    easeTrophies: 800,   // ab hier kein Schwierigkeits-Bonus mehr
+    allyBoost: 0.4,      // Verbuendete: Skill + allyBoost * k
+    enemyCut: 0.4,       // Gegner: Skill - enemyCut * k
+    showdownCut: 0.12,   // Showdown: neun Gegner statt drei, deshalb durchgehend etwas schwaecher
+    levelCutAt: 0.5,     // ab diesem k Gegner eine Stufe niedriger
+    enemyLevelCut: 1,
+    minSkill: 0.05, maxSkill: 0.97,
+    baseSkill: 0.22, trophyDiv: 2200,  // Basis-Skill der Bots nach Trophaeen
+    /* Bot-Reaktion und Zielfehler je Skill (0 = perfekt, 1 = Anfaenger) */
+    reactBase: 0.42, reactSpan: 0.3,  // Reaktionszeit = reactBase - reactSpan * skill
+    aimBase: 0.04, aimSpan: 0.4,      // Zielfehler (rad) = aimBase + aimSpan * (1 - skill)
+    holdBase: 0.04, holdSpan: 0.8,    // Feuerpause zwischen Salven (s) = holdBase + holdSpan * (1 - skill)
+    dodgeBase: 0.04, dodgeSpan: 0.5,  // Chance, Beschuss auszuweichen = dodgeBase + dodgeSpan * skill
+    sdRespondSkill: 0.3               // Showdown: ab diesem Skill wehrt sich ein getroffener Bot sofort
+  };
+
   KA.Matchmaking = {
     names: NAMES,
     classOf,
+    TUNE,
 
     build(opt) {
       opt = opt || {};
@@ -114,6 +134,21 @@
             trophies: Math.max(0, trophies + rng.int(-120, 120))
           });
         });
+      }
+
+      /* Schwierigkeit anwenden: Verbuendete (Team 0 ohne Spieler) staerker, Gegner schwaecher */
+      const k = Math.max(0, 1 - trophies / TUNE.easeTrophies);
+      const sd = modeId === 'showdown' ? TUNE.showdownCut : 0;
+      if (k > 0 || sd > 0) {
+        for (const p of players) {
+          if (!p.isBot) continue;
+          const ally = p.team === 0 && modeId !== 'showdown';
+          if (ally) p.skill = KA.util.clamp(p.skill + TUNE.allyBoost * k, TUNE.minSkill, TUNE.maxSkill);
+          else {
+            p.skill = KA.util.clamp(p.skill - TUNE.enemyCut * k - sd, TUNE.minSkill, TUNE.maxSkill);
+            if (k > TUNE.levelCutAt) p.level = Math.max(1, p.level - TUNE.enemyLevelCut);
+          }
+        }
       }
 
       return {

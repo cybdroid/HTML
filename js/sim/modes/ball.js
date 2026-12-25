@@ -32,9 +32,35 @@
     for (const u of sim.units) u.hasBall = false;
   }
 
+  /* Nach einem Tor: alle zurueck auf die Startplaetze, volle Leben, Projektile und Flaechen weg,
+   * danach 1,5 s Anstoss-Pause mit kurzem Countdown. */
+  function kickoffReset(sim, st) {
+    sim.projectiles.length = 0;
+    sim.lobs.length = 0;
+    sim.areas.length = 0;
+    sim.delayed.length = 0;
+    for (let i = sim.structures.length - 1; i >= 0; i--) {
+      const s = sim.structures[i];
+      if (s.kind === 'turret' || s.kind === 'mine' || s.ownerId != null) sim.structures.splice(i, 1);
+    }
+    const k = [0, 0];
+    for (const u of sim.units) {
+      const list = sim.map.spawns[u.team] || [];
+      const p = list.length ? M.center(list[k[u.team] % list.length]) : { x: u.x, y: u.y };
+      k[u.team]++;
+      sim.reviveUnit(u, p.x, p.y);
+      u.stunT = RESET_T;
+      u.salvo = []; u.busyT = 0;
+    }
+    M.announce(sim, 'kickoff', '3 - 2 - 1', null, false);
+  }
+
   function score(sim, st, team) {
     if (st.done) return;
     st.goals[team]++;
+    /* Tor zaehlt fuer den letzten Beruehrer, aber nur fuer das eigene Team (kein Eigentor-Stat) */
+    const scorer = st.lastTouch != null ? sim.unitById(st.lastTouch) : null;
+    if (scorer && scorer.team === team) scorer.stats.goals++;
     sim.emit('goal', { team, unitId: st.lastTouch, score: st.goals[team] });
     M.announce(sim, 'goal', 'TOR!', team, true);
     if (st.ot || st.goals[team] >= GOALS_TO_WIN) {
@@ -43,6 +69,7 @@
       return;
     }
     resetBall(sim, st);
+    kickoffReset(sim, st);
     st.resetT = RESET_T;
   }
 
@@ -55,8 +82,18 @@
   function checkGoal(sim, st) {
     const b = sim.ball;
     const t = sim.map.get(Math.floor(b.x), Math.floor(b.y));
-    if (t === T.GOAL0) score(sim, st, 1);          // Tor von Team 0 -> Punkt fuer Team 1
-    else if (t === T.GOAL1) score(sim, st, 0);     // Tor von Team 1 -> Punkt fuer Team 0
+    const defender = t === T.GOAL0 ? 0 : t === T.GOAL1 ? 1 : -1;
+    if (defender < 0) return;
+    /* Hineintragen in das eigene Tor zaehlt nicht: der Ball faellt zurueck, der Traeger wartet kurz */
+    const c = b.carrierId != null ? sim.unitById(b.carrierId) : null;
+    if (c && c.team === defender) {
+      c.hasBall = false;
+      b.carrierId = null;
+      b.x = b.px; b.y = b.py; b.vx = 0; b.vy = 0;
+      st.kickCd[c.id] = 1.0;
+      return;
+    }
+    score(sim, st, 1 - defender);   // Tor von Team 0 -> Punkt fuer Team 1 (und umgekehrt)
   }
 
   function removeWalls(sim) {
@@ -145,17 +182,20 @@
       }
       if (st.done || st.resetT > 0) return;
 
-      /* Aufnehmen: erste freie Einheit in Reichweite (Kicker wartet kurz) */
+      /* Aufnehmen: naechste freie Einheit in Reichweite (Kicker wartet kurz); gleiche Entfernung nach Id */
+      let pick = null, pd = PICK_R;
       for (const u of sim.units) {
         if (!u.alive || u.hasBall || (st.kickCd[u.id] || 0) > 0) continue;
-        if (U.dist(u.x, u.y, b.x, b.y) < PICK_R) {
-          b.carrierId = u.id;
-          u.hasBall = true;
-          b.vx = 0; b.vy = 0;
-          st.lastTouch = u.id;
-          sim.emit('ballPick', { unitId: u.id, x: u.x, y: u.y });
-          break;
-        }
+        const d = U.dist(u.x, u.y, b.x, b.y);
+        if (d < pd - 1e-6) { pd = d; pick = u; }
+        else if (pick && Math.abs(d - pd) <= 1e-6 && sim.rng.next() < 0.5) { pick = u; }   // gleich nah: Zufall der Sim (kein fester Vorrang)
+      }
+      if (pick) {
+        b.carrierId = pick.id;
+        pick.hasBall = true;
+        b.vx = 0; b.vy = 0;
+        st.lastTouch = pick.id;
+        sim.emit('ballPick', { unitId: pick.id, x: pick.x, y: pick.y });
       }
     },
 

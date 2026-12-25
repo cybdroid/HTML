@@ -9,7 +9,7 @@
   const DAILY = [
     { key: 'matches', target: [2, 3] }, { key: 'wins', target: [1, 2] }, { key: 'kills', target: [4, 8] },
     { key: 'damage', target: [5000, 9000] }, { key: 'healing', target: [1000, 2500] }, { key: 'gemsPicked', target: [3, 6] },
-    { key: 'goals', target: [1, 2] }, { key: 'top3', target: [1, 2] }, { key: 'mvp', target: [1] },
+    { key: 'goals', target: [1] }, { key: 'top3', target: [1, 2] }, { key: 'mvp', target: [1] },
     { key: 'mode:gemgrab', target: [1, 2] }, { key: 'mode:showdown', target: [1] }, { key: 'mode:ball', target: [1] },
     { key: 'mode:heist', target: [1] }, { key: 'mode:knockout', target: [1] }, { key: 'modewin:gemgrab', target: [1] }
   ];
@@ -22,7 +22,7 @@
     { key: 'damage', target: 400000, reward: { coins: 260, gems: 4, pp: 18 } },
     { key: 'healing', target: 60000, reward: { coins: 220, gems: 3, pp: 16 } },
     { key: 'gemsPicked', target: 60, reward: { coins: 240, gems: 4, pp: 16 } },
-    { key: 'goals', target: 25, reward: { coins: 240, gems: 4, pp: 16 } },
+    { key: 'goals', target: 15, reward: { coins: 240, gems: 4, pp: 16 } },
     { key: 'mvp', target: 15, reward: { coins: 280, gems: 5, pp: 18 } },
     { key: 'top3', target: 30, reward: { coins: 260, gems: 4, pp: 18 } },
     { key: 'mode:showdown', target: 15, reward: { coins: 240, gems: 4, pp: 16 } },
@@ -30,6 +30,9 @@
   ];
 
   const pretty = n => KA.util ? KA.util.fmt(n) : String(n);
+  /* Heil-Quests nur, wenn ein Heiler frei ist (Knolle, Frostine, Zack). Sonst waeren sie unerfuellbar. */
+  const HEALERS = ['knolle', 'frostine', 'zack'];
+  const available = key => key !== 'healing' || HEALERS.some(id => KA.Save.data.brawlers[id] && KA.Save.data.brawlers[id].unlocked);
   const modeName = id => (KA.Modes && KA.Modes[id] && KA.Modes[id].name) || id;
 
   function titleFor(key, n) {
@@ -42,7 +45,7 @@
       case 'damage': return `Verursache ${pretty(n)} Schaden`;
       case 'healing': return `Heile ${pretty(n)} Leben`;
       case 'gemsPicked': return `Sammle ${n} Kristalle`;
-      case 'goals': return `Schiesse ${n} Tore`;
+      case 'goals': return n === 1 ? 'Schieße ein Tor' : `Schieße ${n} Tore`;
       case 'mvp': return `Werde ${n}x MVP`;
       case 'top3': return `Erreiche ${n}x die Top 3 im Krawall`;
       default: return `Ziel ${n}`;
@@ -51,7 +54,7 @@
 
   function makeDaily(day) {
     const rng = new KA.RNG(KA.Progress.seed('daily:' + day));
-    const pool = DAILY.slice(), picks = [];
+    const pool = DAILY.filter(d => available(d.key)), picks = [];
     while (picks.length < 3 && pool.length) {
       const d = pool.splice(rng.int(0, pool.length - 1), 1)[0];
       const i = picks.length;
@@ -65,7 +68,7 @@
   }
 
   function makeLong(existingKeys) {
-    const options = LONG.filter(l => !existingKeys.includes(l.key));
+    const options = LONG.filter(l => !existingKeys.includes(l.key) && available(l.key));
     const d = (options.length ? options : LONG)[Math.floor(Math.random() * (options.length || LONG.length))];
     return {
       uid: 'L' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), kind: 'long', day: '',

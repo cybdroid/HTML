@@ -56,9 +56,14 @@
     fig.update(0.0001, { facing: Math.PI / 2 - 0.35 });  // leichte Dreiviertelansicht, beide Augen im Bild
     fig.spawnT = 1;
     scene.add(fig.object3D);
-    // Kamera eng auf Gesicht und Schultern, leicht von oben (Dreiviertel, nichts wichtiges abgeschnitten)
-    const look = 1.3;
-    const dist = 3.45;
+    // Kamera nach der tatsaechlichen Figurenbox: Oberkoerper von 0.45 bis zum hoechsten Punkt, Breite mit Reserve.
+    // So fuellt jede Figur die Kachel, auch Kralle mit Stielaugen und breiten Scheren.
+    fig.object3D.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(fig.object3D);
+    const lo = 0.45, top = bb.max.y, wid = bb.max.x - bb.min.x;
+    const vis = Math.max((top - lo) * 1.15, wid * 1.12);     // sichtbare Hoehe der Kachel (Kamera-FOV 24 Grad)
+    const look = lo + (top - lo) / 2;
+    const dist = vis / (2 * Math.tan(12 * Math.PI / 180));
     cam.position.set(0, look + 0.14, dist);
     cam.lookAt(0, look, 0);
     cam.updateMatrixWorld(true);

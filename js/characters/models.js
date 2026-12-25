@@ -283,16 +283,30 @@
     if (v.lance === 'rose') b.cyl('accent', 'handR', [0.44, 0.5, 0.12], [0.44, 0.5, 0.32], 0.052);
   };
 
-  /* Zack: Schattenkurier - Kapuzenschale mit Oeffnung vorn, gruene Schlitzaugen, Halstuch, zwei Energieklingen */
+  /* Zack: Schattenkurier - geschlossene Kappe rundum, offenes Band darunter mit akzentfarbenem Saum,
+   * Gesicht im Schatten mit leuchtenden Augen, Tuch als Band ueber Nase bis Kinn, kurze weiche Spitze, zwei Klingen */
   BUILDERS.zack = function (b, p, v) {
     humanoid(b, { bodyM: 'main', sleeve: 'main', pants: 'dark', shoe: 'dark', torso: [0.25, 0.22, 0.2], armR: 0.09, legR: 0.1, hr: 0.35, hL: 0.12, hR: 0.12 });
-    // Kapuze: halbe Kugelschale um den ganzen Kopf, vorn offen, Spitze haengt nach hinten
-    const hood = new THREE.SphereGeometry(0.35 * 1.14, 32, 22, Math.PI / 2 + 0.95, Math.PI * 2 - 1.9, 0, Math.PI / 2 + 0.3);
-    b.add(hood, 'hair', 'head', P.trs([0, 1.26, -0.03], null, [1, 1.02, 1]));
-    b.taper('hair', 'aux2', [0, 1.6, -0.14], [0, 1.98, -0.42], 0.13, 0.02, 7);
-    b.ball('dark', 'head', [0, 1.36, 0.2], 1, [0.3, 0.12, 0.13]);            // Schatten im Inneren der Kapuze
-    // Halstuch ueber Mund und Nase
-    b.ball('main', 'head', [0, 1.1, 0.31], 1, [0.17, 0.1, 0.11]);
+    const R = 0.35 * 1.14, C = [0, 1.26, 0];
+    // Geschlossene Kappe rundum bis theta 0.95 (Scheitel und Stirn bedeckt)
+    b.add(new THREE.SphereGeometry(R, 32, 18, 0, Math.PI * 2, 0, 0.95), 'hair', 'head', P.trs(C, null, [1, 1.02, 1]));
+    // Offenes Band darunter: vorn ausgespart (phi +-0.95), bis unter die Ohren
+    b.add(new THREE.SphereGeometry(R, 32, 12, Math.PI / 2 + 0.95, Math.PI * 2 - 1.9, 0.95, 0.92), 'hair', 'head', P.trs(C, null, [1, 1.02, 1]));
+    // Akzentfarbener Saum: Rohr entlang der Oeffnung (linke Kante, Unterkante, rechte Kante)
+    const onHood = (th, ph) => new THREE.Vector3(-R * Math.cos(ph) * Math.sin(th), R * Math.cos(th), R * Math.sin(ph) * Math.sin(th)).add(new THREE.Vector3(C[0], C[1], C[2]));
+    const L0 = Math.PI / 2 - 0.95, L1 = Math.PI / 2 + 0.95, pts = [];
+    for (let i = 0; i <= 6; i++) pts.push(onHood(0.95 + 0.92 * i / 6, L0));
+    for (let i = 1; i < 10; i++) pts.push(onHood(1.87, L0 + (L1 - L0) * i / 10));
+    for (let i = 6; i >= 0; i--) pts.push(onHood(0.95 + 0.92 * i / 6, L1));
+    b.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.024, 6, false), 'accent', 'head', null);
+    // Kurze weiche Spitze nach hinten
+    b.taper('hair', 'aux2', [0, 1.58, -0.16], [0, 1.76, -0.34], 0.13, 0.03, 7);
+    // Schatten im Inneren der Kapuze (hinter dem Gesicht)
+    b.ball('dark', 'head', [0, 1.36, 0.2], 1, [0.3, 0.12, 0.13]);
+    // Tuch als Band ueber Nase bis Kinn (schmales Oval vorn am Gesicht)
+    const scarf = new THREE.Shape();
+    scarf.absellipse(0, 0, 0.12, 0.15, 0, Math.PI * 2, false, 0);
+    b.shape('main', 'head', scarf, 0.05, [0, 1.08, 0.34], null, [1, 1, 1], 0.012);
     b.torus('accent', 'chest', [0, 0.96, 0], 0.2, 0.045, [Math.PI / 2, 0, 0]);
     // Kuriertasche quer ueber die Brust
     b.taper('accent', 'chest', [-0.26, 1.0, 0.16], [0.24, 0.5, 0.2], 0.035, 0.035, 6);

@@ -104,6 +104,7 @@
   def('shot.smoke', 0.5, 0.4, L => noise(L, 0.02, 0.45, 0.28, { type: 'lowpass', f0: 1400, f1: 400, q: 0.4, a: 0.1 }));
   def('shot.cannon', 0.5, 0.85, L => { tone(L, 'sine', 180, 50, 0.005, 0.32, 0.9); noise(L, 0.005, 0.28, 0.6, { type: 'lowpass', f0: 1800, f1: 400 }); });
   def('shot.hook', 0.34, 0.5, L => { tone(L, 'square', 320, 200, 0.01, 0.16, 0.25, { lp: 2200 }); for (let i = 0; i < 4; i++) noise(L, 0.05 + i * 0.05, 0.03, 0.18, { type: 'highpass', f0: 3500 }); });
+  def('shot.shardSmall', 0.16, 0.5, L => { tone(L, 'triangle', 1900, 1100, 0.005, 0.09, 0.3); noise(L, 0.005, 0.04, 0.22, { type: 'highpass', f0: 5000 }); });
   def('shot.default', 0.2, 0.5, L => { tone(L, 'triangle', 700, 300, 0.01, 0.16, 0.4); noise(L, 0.01, 0.03, 0.12, { type: 'highpass', f0: 4000 }); });
 
   /* Treffer je Angriffsstil: kurzer Einschlag, Tonhoehe und Klangfarbe passend */
@@ -112,7 +113,7 @@
     punch: [160, 'sine', 0.6], slam: [110, 'sine', 0.7], flask: [420, 'sine', 0.35], flaskBig: [300, 'sine', 0.45],
     note: [660, 'triangle', 0.25], harvest: [520, 'triangle', 0.3], ice: [2000, 'sine', 0.3], frost: [1200, 'sine', 0.3],
     spark: [1300, 'square', 0.25], turret: [700, 'square', 0.25], bolt: [260, 'sine', 0.5], lightning: [180, 'sine', 0.6],
-    slash: [700, 'sawtooth', 0.3], smoke: [300, 'sine', 0.2], cannon: [200, 'sine', 0.55], hook: [340, 'square', 0.3], default: [500, 'triangle', 0.3]
+    slash: [700, 'sawtooth', 0.3], smoke: [300, 'sine', 0.2], cannon: [200, 'sine', 0.55], hook: [340, 'square', 0.3], shardSmall: [1900, 'triangle', 0.3], default: [500, 'triangle', 0.3]
   };
   Object.keys(HIT).forEach(k => {
     const h = HIT[k];
@@ -128,7 +129,7 @@
   def('death', 0.9, 0.7, L => { tone(L, 'sawtooth', 520, 90, 0.01, 0.7, 0.3, { lp: 2200, lp1: 300 }); noise(L, 0.01, 0.6, 0.3, { type: 'lowpass', f0: 900, f1: 120 }); });
   def('kill', 0.35, 0.5, L => seq(L, 'square', [[MIDI(76)], [MIDI(83)], [MIDI(88)]], 0.01, 0.1, 0.18, { lp: 3500, a: 0.004 }));
   def('respawn', 0.45, 0.5, L => { tone(L, 'triangle', 300, 900, 0.01, 0.35, 0.35, { a: 0.05 }); tone(L, 'sine', 600, 1350, 0.05, 0.3, 0.14, { a: 0.05 }); });
-  def('superReady', 0.45, 0.5, L => seq(L, 'triangle', [[MIDI(72)], [MIDI(76)], [MIDI(79)], [MIDI(84)]], 0.01, 0.2, 0.3, { a: 0.005, sus: 0.7 }));
+  def('superReady', 0.75, 0.75, L => { seq(L, 'triangle', [[MIDI(72)], [MIDI(76)], [MIDI(79)], [MIDI(84)], [MIDI(91)]], 0.005, 0.12, 0.42, { a: 0.003, sus: 0.7 }); tone(L, 'sine', MIDI(96), MIDI(96) * 1.01, 0.28, 0.35, 0.18); noise(L, 0.2, 0.3, 0.18, { type: 'highpass', f0: 6000 }); });
   def('noAmmo', 0.2, 0.4, L => { tone(L, 'square', 180, 160, 0.01, 0.06, 0.24, { lp: 1200 }); tone(L, 'square', 150, 140, 0.11, 0.06, 0.24, { lp: 1200 }); });
   def('gem', 0.26, 0.5, L => { tone(L, 'triangle', 1200, 1800, 0.01, 0.12, 0.4); tone(L, 'sine', 2400, 2600, 0.06, 0.16, 0.18); });
   def('cube', 0.24, 0.5, L => { tone(L, 'square', 420, 620, 0.01, 0.1, 0.22, { lp: 2500 }); noise(L, 0.01, 0.05, 0.14, { type: 'highpass', f0: 3000 }); });

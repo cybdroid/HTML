@@ -8,7 +8,7 @@
   const THREE = window.THREE;
   const TAU = Math.PI * 2;
   const lerp = KA.util.lerp, clamp = KA.util.clamp, smooth = KA.util.smooth;
-  const CAM = { fov: 26, pitch: 58 * Math.PI / 180, viewW: 20.5 };
+  const CAM = { fov: 26, pitch: 54 * Math.PI / 180, viewW: 20.5 };   // Neigung der Kamera (Test: 54 Grad)
   const RING = { own: '#4be36a', team: '#2f9bff', enemy: '#ff4b4b' };
   /* Ueberstand der Kamera ueber den Kartenrand in Kacheln (Messung siehe Bericht) */
   const CAM_OVER = { side: 5.3, bottom: 4, top: 2.5 };
@@ -20,8 +20,12 @@
     introT: 0, victoryT: 0, shakeAmp: 0, time: 0, lastRev: -1,
     gasRect: null, lightingTheme: '',
     unitOf: null, aim: null,
-    tmpV: new THREE.Vector3(), tmpV2: new THREE.Vector3(), proj: new THREE.Vector3()
+    tmpV: new THREE.Vector3(), tmpV2: new THREE.Vector3(), proj: new THREE.Vector3(),
+    hidden: new Set(), zoneList: [], tilt: 12 * Math.PI / 180, gasA: 0
   };
+
+  /* Startsperre (Anstoss, neue Runde) ist keine Betaeubung: keine Sterne ueber den Koepfen */
+  function startLock(sim) { const st = sim.modeState; return !!st && (st.resetT > 0 || st.phase === 'intro'); }
 
   /* Liegt die Figur im Blickfeld? (Ausserhalb: visible=false, spart Draw Calls) */
   function inView(x, y, z) {
@@ -106,6 +110,8 @@
 
     KA.VFX.init(scene);
     KA.Projectiles.init(scene);
+    state.camera.add(KA.VFX.overlay);
+    scene.add(state.camera);
     state.unitOf = id => (state.sim ? state.sim.unitById(id) : null);
     KA.Gfx.onRestored(() => { if (state.sim) rebuildMatch(); });
     state.ready = true;
@@ -154,8 +160,12 @@
     sim.units.forEach(u => {
       const fig = makeFigure(u);
       const obj = fig.object3D;
-      state.scene.add(obj);
-      const rec = { unit: u, fig, alive: u.alive, deathT: 0, fxDeath: false, pos: { x: u.x, y: u.y, z: 0 }, op: 1, spawnT: 0, slowT: 0, stepT: 0 };
+      /* Figur haengt in einer Gruppe am Fuss: Kopf kippt zur Kamera, Fuesse bleiben am Boden */
+      const pivot = new THREE.Group();
+      pivot.add(obj);
+      pivot.rotation.x = state.tilt;
+      state.scene.add(pivot);
+      const rec = { unit: u, fig, pivot, seen: true, alive: u.alive, deathT: 0, fxDeath: false, pos: { x: u.x, y: u.y, z: 0 }, op: 1, spawnT: 0, slowT: 0, stepT: 0 };
       state.units.push(rec);
       state.unitMap.set(u.id, rec);
     });
@@ -173,7 +183,7 @@
   function endMatch() {
     if (!state.sim) return;
     state.units.forEach(rec => {
-      state.scene.remove(rec.fig.object3D);
+      state.scene.remove(rec.pivot);
       rec.fig.dispose();
     });
     state.units = [];
@@ -225,8 +235,9 @@
     const z = u.z || 0;
     rec.pos.x = x; rec.pos.y = y; rec.pos.z = z;
     /* Tod und Wiederkehr aus dem Zustand ableiten (Ereignisse ergaenzen nur den Ort) */
-    if (!u.alive && rec.alive) { if (!rec.fxDeath) killFx(rec, x, y, z); rec.alive = false; }
-    else if (u.alive && !rec.alive) { rec.alive = true; spawnFx(rec, x, y, z); }
+    /* Versteckte Gegner: keine Todes- und Wiederkehr-Effekte (sie wuerden den Ort verraten) */
+    if (!u.alive && rec.alive) { if (!rec.fxDeath && rec.seen) killFx(rec, x, y, z); rec.alive = false; }
+    else if (u.alive && !rec.alive) { rec.alive = true; if (rec.seen || u.team === state.localTeam || u.isLocal) spawnFx(rec, x, y, z); }
     if (rec.deathT > 0) rec.deathT = Math.max(0, rec.deathT - dt);
     if (rec.spawnT > 0) rec.spawnT = Math.max(0, rec.spawnT - dt);
 
@@ -234,6 +245,7 @@
     const seen = u.isLocal || own || (sim.canSee ? sim.canSee(state.localTeam, u) : true);
     /* Gefallen liegt die Figur, bis 'spawn' kommt (eigene Figur bleibt sichtbar, Gegner nur kurz) */
     let visible = u.alive ? seen : (u.isLocal || own || rec.deathT > 0);
+    rec.seen = u.alive ? seen : (u.isLocal || own);
 
     /* Transparenz: Gebuesch und Tarnung, Unverwundbarkeit blinkt */
     let op = 1;
@@ -245,24 +257,24 @@
     const spd = Math.hypot(u.vx || 0, u.vy || 0);
     rec.fig.update(dt, {
       moving: spd > 0.4, speed: spd, facing: u.facing || 0, aimAngle: u.aimAngle || 0, aiming: !!(u.isLocal && aimOn) || (u.busyT || 0) > 0,
-      z, stunned: (u.stunT || 0) > 0, frozen: (u.frozenT || 0) > 0,
+      z, stunned: (u.stunT || 0) > 0 && !startLock(sim), frozen: (u.frozenT || 0) > 0,
       carrying: !!(u.hasBall || u.gems || u.cubes), dead: !u.alive
     });
     /* H4-Figuren heben sich selbst um st.z; nur Platzhalter bekommen die Hoehe hier */
     const obj = rec.fig.object3D;
-    obj.position.x = x; obj.position.z = y;
+    rec.pivot.position.set(x, 0, y);
     if (rec.fig.fallback) obj.position.y = z;
     visible = visible && inView(x, y, z);
-    obj.visible = visible;
+    rec.pivot.visible = visible;
     rec.visible = visible;
 
     /* Statuseffekte als wiederkehrende Partikel */
     rec.stepT = (rec.stepT || 0) - dt;
-    if (rec.stepT <= 0 && u.alive) {
+    if (rec.stepT <= 0 && u.alive && rec.seen) {
       rec.stepT = 0.12;
       if ((u.burnT || 0) > 0) KA.VFX.P.flame(x, y, z + 0.3, '#ff8a2a', 0.4);
       if ((u.speedT || 0) > 0) KA.VFX.P.trail(x, y, z, '#ffd23a', 0.5);
-      if ((u.stunT || 0) > 0) KA.VFX.P.stars(x, y, z + 0.4, 2, '#ffe14a');
+      if ((u.stunT || 0) > 0 && !startLock(sim)) KA.VFX.P.stars(x, y, z + 0.4, 2, '#ffe14a');
     }
     return visible;
   }
@@ -353,6 +365,10 @@
     const brawl = unitRec ? KA.BRAWLERS[unitRec.unit.brawlerId] : null;
     const col = brawl ? brawl.color : '#ffffff';
     const P = KA.VFX.P;
+    /* Versteckte Gegner verraten sich nicht: Effekte, die von ihnen oder auf sie ausgehen, entfallen */
+    const vis = id => { if (id == null) return true; const r = state.unitMap.get(id); return !r || r.unit.isLocal || r.unit.team === state.localTeam || !!r.seen; };
+    if (ev.type === 'hit' || ev.type === 'damage' || ev.type === 'heal') { if (!vis(ev.targetId)) return; }
+    else if (['attack', 'super', 'gadget', 'shot', 'dash', 'status', 'superReady', 'noAmmo', 'pickup', 'explosion', 'death'].includes(ev.type)) { if (!vis(ev.unitId) || !vis(ev.ownerId)) return; }
     switch (ev.type) {
       case 'attack': {
         if (!unitRec) break;
@@ -360,6 +376,7 @@
         const a = ev.angle || 0;
         if (ev.style === 'punch' || ev.style === 'slash' || ev.style === 'dash') {
           KA.VFX.emit('add', { x: ev.x + Math.cos(a) * 0.9, y: 0.6, z: ev.y + Math.sin(a) * 0.9, cell: 'crescent', c: col, s0: 1.3, s1: 1.7, life: 0.18, rot: a, a1: 0 });
+          if (ev.style === 'punch') KA.VFX.emit('add', { x: ev.x + Math.cos(a) * 1.6, y: 0.6, z: ev.y + Math.sin(a) * 1.6, cell: 'flash', c: '#fff7c0', s0: 0.9, s1: 0.2, life: 0.14 });
         }
         break;
       }
@@ -384,6 +401,7 @@
       }
       case 'hit': {
         P.hit(ev.x, ev.y, 0.5, '#ffe27a');
+        if (ev.style === 'punch') P.stars(ev.x, ev.y, 0.5, 4, '#fff3b0');
         break;
       }
       case 'projEnd': {
@@ -392,7 +410,8 @@
         break;
       }
       case 'damage': {
-        if (unitRec) unitRec.fig.flash && unitRec.fig.flash('#ffffff', 0.08);
+        if (ev.targetId === state.localId && ev.amount >= 0.15 * ((state.unitMap.get(state.localId) || { unit: { maxHp: 1 } }).unit.maxHp || 1)) state.shakeAmp = Math.max(state.shakeAmp, 0.25);
+        if (unitRec) { unitRec.fig.flash && unitRec.fig.flash('#ffffff', 0.08); unitRec.fig.play && unitRec.fig.play('hit'); }
         if (ev.x != null) P.hit(ev.x, ev.y, 0.6, '#ffb0a0');
         break;
       }
@@ -402,7 +421,8 @@
         break;
       }
       case 'explosion': {
-        P.explode(ev.x, ev.y, 0.2, ev.r || 1.2, ev.style === 'slam' ? '#ffb35a' : '#ff9a2a');
+        if (ev.style === 'frost') { P.ice(ev.x, ev.y, 0.3); P.ring(ev.x, ev.y, ev.r || 2.5, '#e8fbff', 0.45); }   // Blitzeis: Eis statt Feuer
+        else P.explode(ev.x, ev.y, 0.2, ev.r || 1.2, ev.style === 'slam' ? '#ffb35a' : '#ff9a2a');
         state.shakeAmp = Math.max(state.shakeAmp, clamp((ev.r || 1) * 0.12, 0.08, 0.4));
         break;
       }
@@ -432,6 +452,7 @@
         break;
       }
       case 'death': {
+        if (ev.killerId === state.localId) state.shakeAmp = Math.max(state.shakeAmp, 0.3);
         if (unitRec) {
           const x = ev.x != null ? ev.x : unitRec.pos.x, y = ev.y != null ? ev.y : unitRec.pos.y;
           killFx(unitRec, x, y, 0.2);
@@ -541,23 +562,39 @@
     /* Kamera zuerst (Blickfeld-Pruefung der Figuren braucht die aktuelle Kamera) */
     updateCamera(dt, alpha, aim, local, sim);
     for (let i = 0; i < state.units.length; i++) updateUnit(state.units[i], dt, alpha, state.time, sim, aimOn);
+    /* Gegner, die man nicht sieht: ihre Geschosse bleiben ebenfalls unsichtbar */
+    state.hidden.clear();
+    state.units.forEach(rec => { if (!rec.seen && !rec.unit.isLocal && rec.unit.team !== state.localTeam) state.hidden.add(rec.unit.id); });
     /* Gebuesch: Transparenz fuer Einheiten im Gebuesch */
     const W = state.world;
     if (W) {
       W.resetBushFade();
       for (let i = 0; i < state.units.length; i++) {
         const u = state.units[i].unit;
-        if (u.inBush && u.alive) W.setBushFade(Math.floor(u.x), Math.floor(u.y), u.isLocal || u.team === state.localTeam ? 0.5 : 0.6);
+        if (u.inBush && u.alive && (u.isLocal || u.team === state.localTeam || state.units[i].seen)) W.setBushFade(Math.floor(u.x), Math.floor(u.y), u.isLocal || u.team === state.localTeam ? 0.5 : 0.6);
       }
       W.update(dt, state.time, sim, alpha, state.unitOf);
     }
     /* Zonen, Gaswand, Schilde und Eis */
-    KA.VFX.setZones(sim.areas || []);
+    /* Warnkreise: Zonen der Sim, Landepunkte von Wuerfen und Spruengen (rot Gegner, blau eigene) */
+    const zl = state.zoneList; zl.length = 0;
+    (sim.areas || []).forEach(a => { if (a.kind === 'gas') return; if (a.kind === 'warn') zl.push({ kind: a.team === state.localTeam ? 'ownwarn' : 'warn', x: a.x, y: a.y, r: a.r, t: Math.max(0, a.T - a.t), T: a.T });   /* sim zaehlt hoch, die Anzeige braucht die Restzeit */ else zl.push(a); });
+    (sim.lobs || []).forEach(l => { zl.push({ kind: l.team === state.localTeam ? 'ownwarn' : 'warn', x: l.x1, y: l.y1, r: l.radius || 1, t: Math.max(0, (l.T || 0) - (l.t || 0)), T: l.T || 1 }); });
+    state.units.forEach(rec => { const a = rec.unit.air; if (a && rec.unit.alive) zl.push({ kind: rec.unit.team === state.localTeam ? 'ownwarn' : 'warn', x: a.x1, y: a.y1, r: 1.0, t: Math.max(0, (a.T || 0) - (a.t || 0)), T: a.T || 1 }); });
+    KA.VFX.setZones(zl);
     let gasCircle = null;
     (sim.areas || []).forEach(a => { if (a.kind === 'gas') gasCircle = a; });
     if (gasCircle) KA.VFX.setGas(null, gasCircle);
     else if (state.gasRect) KA.VFX.setGas(state.gasRect, null);
     else KA.VFX.setGas(null, null);
+    /* Randtoenung, wenn der eigene Kaempfer im Gas steht */
+    let inGas = false;
+    if (local && local.alive) {
+      if (gasCircle) inGas = Math.hypot(local.x - gasCircle.x, local.y - gasCircle.y) > gasCircle.r;
+      else if (state.gasRect) { const g = state.gasRect; inGas = local.x < g.x0 || local.x > g.x1 || local.y < g.y0 || local.y > g.y1; }
+    }
+    state.gasA += ((inGas ? 0.55 : 0) - state.gasA) * (1 - Math.exp(-dt * 6));
+    KA.VFX.setOverlay(state.gasA, state.camera.aspect);
     const shields = [], ices = [];
     for (let i = 0; i < state.units.length; i++) {
       const rec = state.units[i], u = rec.unit;
@@ -573,7 +610,7 @@
     } else KA.Projectiles.hideAim();
     /* Decals, Geschosse, Effekte */
     drawDecals(sim, aimOn);
-    KA.Projectiles.update(sim, alpha, state.time, state.unitOf, state.localTeam);
+    KA.Projectiles.update(sim, alpha, state.time, state.unitOf, state.localTeam, state.hidden);
     KA.VFX.update(dt, state.time);
     /* Zeichnen */
     KA.Gfx.renderer.render(state.scene, state.camera);
@@ -595,6 +632,8 @@
   }
 
   KA.Renderer = {
+    setTilt(deg) { state.tilt = deg * Math.PI / 180; },
+    setPitch(deg) { CAM.pitch = deg * Math.PI / 180; },
     init, startMatch, handleEvents, render, endMatch, project, shake, stats,
     /* Zum Testen und Debuggen: Szene und Kamera (nicht fuer Spielcode gedacht) */
     get scene() { return state.scene; },

@@ -72,13 +72,14 @@
   };
   const MARK = { G: '#33d6ff', K: '#d976ff', O: '#ffffff', S: '#f4f1ff', T: '#f4f1ff', P: '#ffd23a', a: '#3f8dff', b: '#ff4b4b', 1: '#3f8dff', 2: '#ff4b4b' };
   const previewCache = {};
+  /* Karte quer gedreht (90 Grad): die hochkant gebauten Karten passen so in die Vorschau-Kacheln */
   function drawMap(map) {
     try {
       const rows = map.rows || [], H = rows.length;
       const W = rows.reduce((m, r) => Math.max(m, r.length), 0);
       if (!H || !W) return null;
-      const t = 6, c = document.createElement('canvas');
-      c.width = W * t; c.height = H * t;
+      const t = 8, c = document.createElement('canvas');
+      c.width = H * t; c.height = W * t;
       const g = c.getContext('2d');
       const th = THEME[map.theme] || THEME.desert;
       g.fillStyle = th.floor;
@@ -93,16 +94,17 @@
           else if (ch === 'W') col = th.water;
           else if (MARK[ch]) col = MARK[ch];
           if (!col) continue;
+          const px = (H - 1 - y) * t, py = x * t;
           g.fillStyle = col;
-          if (MARK[ch] && ch !== '#') { g.beginPath(); g.arc(x * t + t / 2, y * t + t / 2, t * 0.42, 0, Math.PI * 2); g.fill(); }
-          else g.fillRect(x * t, y * t, t, t);
+          if (MARK[ch] && ch !== '#') { g.beginPath(); g.arc(px + t / 2, py + t / 2, t * 0.42, 0, Math.PI * 2); g.fill(); }
+          else g.fillRect(px, py, t, t);
         }
       }
       return c.toDataURL('image/png');
     } catch (e) { return null; }
   }
   function mapPreview(map, cls) {
-    const wrap = h('div', { class: 'map-prev ' + (cls || '') });
+    const wrap = h('div', { class: 'map-prev ' + (cls || ''), 'data-theme': map ? map.theme : null });
     if (!map) { wrap.appendChild(h('div', { class: 'map-rand', text: '?' })); return wrap; }
     if (!(map.id in previewCache)) previewCache[map.id] = drawMap(map);
     const url = previewCache[map.id];
@@ -144,7 +146,7 @@
     return out;
   }
   const rewardIcon = r => (r.crates ? 'box' : r.gems ? 'juwel' : r.pp ? 'powerpoint' : 'coin');
-  const rewardText = r => rewardParts(r).map(p => p.amount + ' ' + p.name).join(' + ');
+  const rewardText = r => rewardParts(r).map(p => p.amount + ' ' + p.name).join(', ');
 
   /* ---------- Lobby ---------- */
   function cycleBrawler(dir) {
@@ -190,17 +192,18 @@
       const ready = KA.Progress.roadClaimable();
       const prevAt = road.filter(s => s.reached).slice(-1)[0];
       const from = prevAt ? prevAt.at : 0;
+      /* Ein Element: Pfad-Knopf und Fortschritt zusammen, mit Abzeichen fuer abholbare Stufen */
       const roadBar = h('button', { class: 'lobby-road' + (ready ? ' ready' : ''), onclick: () => UI.show('road') },
         h('span', { class: 'lr-top' }, UI.icon('road', 'lr-ico'),
           h('span', { class: 'lr-l', text: ready ? 'Abholen!' : 'Pfad' })),
         UI.bar(next ? (total - from) / (next.at - from) : 1, 'lr-bar'),
         h('span', { class: 'lr-reward', text: next ? 'bei ' + fmt(next.at) + ' · ' + rewardText(next.reward) : 'Pfad geschafft!' }));
 
+      UI.badge(roadBar, KA.Progress.roadClaimable());
       const nav = h('div', { class: 'lobby-nav' },
         navBtn('shop', 'Shop', 'shop', (KA.Shop.giftAvailable() ? 1 : 0) + (d.shop.crates > 0 ? 1 : 0)),
         navBtn('shield', 'Kämpfer', 'brawlers', 0),
         navBtn('quest', 'Quests', 'quests', KA.Quests.claimable()),
-        navBtn('road', 'Pfad', 'road', KA.Progress.roadClaimable()),
         roadBar);
 
       const center = h('div', { class: 'lobby-center drag-area' });
@@ -234,8 +237,8 @@
   function tutorial(step) {
     const steps = [
       { icon: 'hand', title: 'Bewegen', text: 'Links auf den Bildschirm tippen und ziehen: Dein Kämpfer läuft in die Richtung.' },
-      { icon: 'attack', title: 'Schiessen', text: 'Rechts tippen schiesst automatisch auf den nächsten Gegner. Ziehen zielt genauer, loslassen feuert.' },
-      { icon: 'super', title: 'Super und Krawall', text: 'Angriffe laden das Super auf. Am PC: WASD bewegt, Maus zielt, Linksklick schiesst, Leertaste das Super.' }
+      { icon: 'attack', title: 'Schießen', text: 'Rechts tippen schießt automatisch auf den nächsten Gegner. Ziehen zielt genauer, loslassen feuert.' },
+      { icon: 'super', title: 'Super und Krawall', text: 'Angriffe laden das Super auf. Am PC: WASD bewegt, Leertaste schießt, E ist das Super, Q das Gadget.' }
     ];
     const s = steps[step];
     let advancing = false;
@@ -316,10 +319,16 @@
       const reload = def.attack.reload || 1.5;
       const stat = (label, ratio, txt) => h('div', { class: 'stat' },
         h('span', { class: 'stat-l', text: label }), UI.bar(ratio, 'stat-bar'), h('span', { class: 'stat-v', text: txt }));
+      /* Super-Zeile je nach Art: Schaden, Heilung oder Dauer (Knolle heilt, Zack tarnt) */
+      const sp = def.super;
+      const superRow = sp.damage != null ? stat('Super-Schaden', total(sp) / 4200, hits(sp))
+        : sp.heal != null ? stat('Super-Heilung', dmg(sp.heal) / 4000, fmt(dmg(sp.heal)))
+          : sp.time != null ? stat(sp.kind === 'cloak' ? 'Super-Tarnung' : 'Super-Dauer', sp.time / 6, dec(sp.time) + ' s')
+            : null;
       const stats = h('div', { class: 'panel stats' },
         stat('Leben', def.hp * mul / 7000, fmt(dmg(def.hp))),
         stat('Schaden', total(def.attack) / 2200, hits(def.attack)),
-        stat('Super-Schaden', total(def.super) / 4200, hits(def.super)),
+        superRow,
         stat('Reichweite', def.attack.range / 12, dec(def.attack.range) + ' Felder'),
         stat('Nachladen', KA.util.clamp((3 - reload) / 2.4, 0.05, 1), dec(reload) + ' s'),
         stat('Tempo', def.speed / 3.2, dec(def.speed)));
@@ -336,14 +345,15 @@
         ability('Gadget', def.gadget, KA.GADGET_LEVEL, 'gad'),
         ability('Sternkraft', def.star, KA.STAR_LEVEL, 'star'));
 
-      const upg = h('div', { class: 'panel upg' });
+      /* Kinder als Liste, damit kein leerer Eintrag als Text "null" im Panel landet */
+      let upgKids;
       if (!bd.unlocked) {
-        upg.append(h('p', { class: 'dialog-text', text: 'Wird frei nach ' + plural(Math.max(1, KA.Progress.unlockAt(id) - d.stats.matches), 'Match', 'Matches') + '.' }));
+        upgKids = [h('p', { class: 'dialog-text', text: 'Wird frei nach ' + plural(Math.max(1, KA.Progress.unlockAt(id) - d.stats.matches), 'Match', 'Matches') + '.' })];
       } else if (!cost) {
-        upg.append(h('p', { class: 'dialog-text', text: 'Maximale Stufe erreicht.' }));
+        upgKids = [h('p', { class: 'dialog-text', text: 'Maximale Stufe erreicht.' })];
       } else {
         const short = bd.pp < cost.pp ? notEnough(cost.pp - bd.pp, 'Power-Punkte') : d.coins < cost.coins ? notEnough(cost.coins - d.coins, 'Münzen') : null;
-        upg.append(
+        upgKids = [
           h('div', { class: 'upg-head' }, h('span', { text: 'Stufe ' + bd.level + ' / ' + KA.MAX_LEVEL }), h('span', { text: 'Power-Punkte ' + fmt(bd.pp) + ' / ' + fmt(cost.pp) })),
           UI.bar(bd.pp / cost.pp, 'upg-bar'),
           UI.button({ cls: 'green' + (short ? ' off' : ''), text: 'Stufe ' + (bd.level + 1) + ' · ' + cost.coins + ' Münzen', onTap: () => {
@@ -351,12 +361,15 @@
             const r = KA.Progress.upgrade(id);
             if (r.ok) { UI.sfx('levelUp'); UI.toast(def.name + ' ist jetzt Stufe ' + r.level); UI.refresh(); }
           } }),
-          short ? h('p', { class: 'upg-note', text: short }) : null);
+          short ? h('p', { class: 'upg-note', text: short }) : null
+        ];
       }
+      const upg = h('div', { class: 'panel upg' }, upgKids);
 
       const skinList = h('div', { class: 'scroll-x skins' }, (KA.SKINS && KA.SKINS[id] || []).map(s => {
         const owned = bd.skins.includes(s.id), on = bd.skin === s.id;
         return h('button', { class: 'skin-card' + (on ? ' on' : '') + (owned ? '' : ' locked'), onclick: () => {
+          if (!bd.unlocked) { UI.sfx('uiError'); UI.toast(def.name + ' ist noch gesperrt'); return; }
           if (owned) {
             KA.Shop.equipSkin(id, s.id); UI.sfx('uiTap'); UI.menuScene('show', { brawlerId: id, skinId: s.id, view: 'detail' }); UI.refresh();
           } else {
@@ -622,7 +635,8 @@
       });
       track.appendChild(inner);
       root.appendChild(track);
-      requestAnimationFrame(() => {
+      /* Beim Neuzeichnen (z. B. nach Abholen) bleibt die Position stehen */
+      if (!UI.keepScroll) requestAnimationFrame(() => {
         const idx = cur ? cur.n - 1 : 0;
         track.scrollLeft = Math.max(0, (x(idx) - 22) * KA.viewport.u);
       });
@@ -712,11 +726,32 @@
         h('button', { class: 'toggle' + (st[key] ? ' on' : ''), role: 'switch', 'aria-checked': st[key] ? 'true' : 'false', onclick: () => {
           st[key] = !st[key]; save(); UI.sfx('uiTap'); if (onChange) onChange(st[key]); UI.refresh();
         } }, h('i')));
-      const slider = (label, key) => h('div', { class: 'row' },
-        h('span', { class: 'row-l', text: label }),
-        h('input', { class: 'range', type: 'range', min: 0, max: 100, value: Math.round(st[key] * 100), oninput: e => {
-          st[key] = Number(e.target.value) / 100; save(); applyAudio();
-        }, onchange: () => UI.sfx('uiTap') }));
+      /* Eigener Regler mit Zeigerereignissen: der eingebaute range-Regler laesst sich im gedrehten Hochformat nicht ziehen */
+      const slider = (label, key) => {
+        const sl = h('div', { class: 'slider', role: 'slider', 'aria-label': label });
+        const track = h('div', { class: 'slider-track' });
+        const knob = h('div', { class: 'slider-knob' });
+        const val = h('span', { class: 'slider-val' });
+        sl.append(track, knob);
+        const show = () => { knob.style.left = (st[key] * 100).toFixed(1) + '%'; val.textContent = Math.round(st[key] * 100) + ' %'; };
+        /* Bruchteil entlang der Reglerachse, auch wenn die Buehne gedreht ist */
+        const fracOf = e => {
+          const r = sl.getBoundingClientRect();
+          const p = KA.viewport.toStage(e.clientX, e.clientY);
+          const q = KA.viewport.toStage(r.left, r.top);
+          const len = KA.viewport.rotated ? r.height : r.width;
+          return len > 0 ? (p.x - q.x) / len : 0;
+        };
+        const setTo = f => { st[key] = Math.round(KA.util.clamp(f, 0, 1) * 20) / 20; save(); applyAudio(); show(); };
+        let id = null;
+        sl.addEventListener('pointerdown', e => { id = e.pointerId; try { sl.setPointerCapture(id); } catch (err) { /* egal */ } setTo(fracOf(e)); });
+        sl.addEventListener('pointermove', e => { if (id !== null && e.pointerId === id) setTo(fracOf(e)); });
+        const end = e => { if (id !== null && e.pointerId === id) { id = null; UI.sfx('uiTap'); } };
+        sl.addEventListener('pointerup', end);
+        sl.addEventListener('pointercancel', end);
+        show();
+        return h('div', { class: 'row' }, h('span', { class: 'row-l', text: label }), h('div', { class: 'slider-wrap' }, sl, val));
+      };
       const quality = h('div', { class: 'row' },
         h('span', { class: 'row-l', text: 'Grafik' }),
         h('div', { class: 'seg' }, [['auto', 'Auto'], ['low', 'Niedrig'], ['mid', 'Mittel'], ['high', 'Hoch']].map(([v, t]) =>
@@ -734,7 +769,7 @@
         toggle('FPS anzeigen', 'showFps'));
 
       const storage = KA.Save.persistent ? null
-        : h('p', { class: 'warn', text: 'Speicher nicht verfügbar: Der Fortschritt bleibt nur bis zum Schliessen der App.' });
+        : h('p', { class: 'warn', text: 'Speicher nicht verfügbar: Der Fortschritt bleibt nur bis zum Schließen der App.' });
       const reset = UI.button({ text: 'Spielstand löschen', icon: 'trash', cls: 'red', onTap: () => {
         UI.confirm('Alles löschen?', 'Kämpfer, Trophäen, Münzen und Skins sind dann weg. Das lässt sich nicht rückgängig machen.', 'Löschen', () => {
           KA.Save.reset(); applyAudio(); UI.toast('Spielstand gelöscht'); UI.show('lobby', {}, { replace: true });
@@ -803,16 +838,16 @@
       const players = h('div', { class: 'scroll-y team' }, (s.players || []).map(p => h('div', { class: 'trow' + (p.isLocal ? ' me' : '') + (p.team === 1 ? ' foe' : '') },
         s.showdown ? h('span', { class: 'trank', text: '#' + (p.rank || '–') }) : h('span', { class: 'tdot', style: { background: KA.TEAM_COLORS[p.team === 1 ? 1 : 0] } }),
         h('span', { class: 'tname', text: p.name }),
+        p.isMvp ? h('span', { class: 'tag gold', text: 'MVP' }) : null,
         h('span', { class: 'tbr', text: B(p.brawlerId) ? B(p.brawlerId).name : '' }),
         h('span', { class: 'tk', text: fmt(p.stats.kills) + ' K' }),
-        h('span', { class: 'tdmg', text: compact(p.stats.damage) }),
-        p.isMvp ? h('span', { class: 'tag gold', text: 'MVP' }) : null)));
+        h('span', { class: 'tdmg', text: compact(p.stats.damage) }))));
 
       const notes = [];
       if (s.isMvp) notes.push(h('div', { class: 'note gold' }, UI.icon('star', 'mini-ico'), h('span', { text: 'MVP dieses Matches' })));
 
       const again = UI.button({ text: 'Nochmal', icon: 'refresh', cls: 'green', onTap: () => {
-        if (KA.App && KA.App.startMatch) KA.App.startMatch({ mode: s.mode, mapId: s.mapId || null, brawlerId: s.brawlerId });
+        if (KA.App && KA.App.startMatch) KA.App.startMatch({ mode: s.mode, mapId: S().selectedMode === s.mode ? S().selectedMap : null, brawlerId: s.brawlerId });
       } });
       const next = UI.button({ text: 'Weiter', icon: 'home', cls: 'yellow primary', onTap: () => { if (KA.App && KA.App.toMenu) KA.App.toMenu(); } });
 

@@ -32,20 +32,40 @@
     return ha > hb ? 0 : 1;
   }
 
-  function startRound(sim) {
+  /* Rundenwechsel raeumt alles Offene weg: Geschosse, Wurfbahnen, Flaechen, Pickups, Geschuetze und Minen.
+   * Arrays werden in place geleert (Renderer haelt Referenzen). */
+  function clearRoundLeftovers(sim) {
+    sim.projectiles.length = 0;
+    sim.lobs.length = 0;
+    sim.areas.length = 0;
+    sim.delayed.length = 0;
+    sim.pickups.length = 0;
+    for (const u of sim.units) { u.salvo = []; u.busyT = 0; }
+    for (let i = sim.structures.length - 1; i >= 0; i--) {
+      const s = sim.structures[i];
+      if (s.kind === 'turret' || s.kind === 'mine' || s.ownerId != null) sim.structures.splice(i, 1);
+    }
+  }
+
+  /* Die erste Runde beginnt sofort (kein Intro); danach 2,5 s Startsperre */
+  function startRound(sim, first) {
     const st = sim.modeState;
     st.round++;
-    st.phase = 'intro';
+    st.phase = first ? 'fight' : 'intro';
     st.t = INTRO_T;
     st.needTime = true;
     M.gasReset(st.gas);
+    clearRoundLeftovers(sim);
     const k = [0, 0];
     for (const u of sim.units) {
       const list = sim.map.spawns[u.team] || [];
       const p = list.length ? M.center(list[k[u.team] % list.length]) : { x: u.x, y: u.y };
       k[u.team]++;
       revive(sim, u, p);
-      u.stunT = INTRO_T;
+      const def = u.def || KA.BRAWLERS[u.brawlerId];
+      u.superCharge = 0; u.attackT = 0;
+      u.gadgetUses = def.gadget ? (def.gadget.uses || 0) : 0; u.gadgetCd = 0;
+      u.stunT = first ? 0 : INTRO_T;
     }
     M.announce(sim, 'round', 'Runde ' + st.round, null, true);
   }
@@ -68,7 +88,7 @@
       return;
     }
     if (st.draws >= MAX_DRAWS) { sim.end({ winnerTeam: -1, reason: 'draw', score: st.wins.slice() }); return; }
-    startRound(sim);
+    startRound(sim, false);
   }
 
   KA.Modes.knockout = {
@@ -79,7 +99,8 @@
     init(sim) {
       sim.modeState = { round: 0, wins: [0, 0], draws: 0, phase: 'intro', t: 0, gas: {}, roundWinner: -1, needTime: false };
       M.gasReset(sim.modeState.gas);
-      startRound(sim);
+      sim.modeState.gasCfg = Object.assign({}, GAS, M.gasCenter(sim));
+      startRound(sim, true);
     },
 
     tick(sim, dt) {
@@ -92,7 +113,7 @@
         return;
       }
       if (st.phase === 'fight') {
-        M.gasTick(sim, st.gas, dt, GAS);
+        M.gasTick(sim, st.gas, dt, st.gasCfg);
         const a = M.alive(sim, 0), b = M.alive(sim, 1);
         if (a === 0 || b === 0) endRound(sim, a === 0 && b === 0 ? -1 : (a > 0 ? 0 : 1), 'ko');
         return;
@@ -127,7 +148,7 @@
     /* Ziel fuer die KI: Gegner suchen (Gaszone meiden) */
     objective(sim, unit) {
       const st = sim.modeState;
-      if (st.gas.on && !M.gasInside(st.gas, unit.x, unit.y)) return { x: GAS.cx, y: GAS.cy, kind: 'gas', weight: 2 };
+      if (st.gas.on && !M.gasInside(st.gas, unit.x, unit.y)) return { x: st.gasCfg.cx, y: st.gasCfg.cy, kind: 'gas', weight: 2 };
       let best = null, bd = 1e9;
       for (const e of sim.units) {
         if (!e.alive || e.team === unit.team) continue;
@@ -135,7 +156,7 @@
         if (d < bd) { bd = d; best = e; }
       }
       if (best) return { x: best.x, y: best.y, kind: 'push', weight: 0.8 };
-      return { x: GAS.cx, y: GAS.cy, kind: 'center', weight: 0.3 };
+      return { x: st.gasCfg.cx, y: st.gasCfg.cy, kind: 'center', weight: 0.3 };
     }
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

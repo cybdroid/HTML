@@ -83,14 +83,16 @@
     '  float d = length(p);',
     '  if (d > 1.0) discard;',
     '  float kind = vZ.x, prog = vZ.y, a = vZ.z;',
-    '  vec3 col = kind < 0.5 ? vec3(1.0, 0.48, 0.1) : kind < 1.5 ? vec3(0.37, 0.88, 0.48) : kind < 2.5 ? vec3(0.5, 0.9, 1.0) : vec3(1.0, 0.24, 0.37);',
+    '  vec3 col = kind < 0.5 ? vec3(1.0, 0.48, 0.1) : kind < 1.5 ? vec3(0.37, 0.88, 0.48) : kind < 2.5 ? vec3(0.5, 0.9, 1.0) : kind < 3.5 ? vec3(1.0, 0.24, 0.37) : vec3(0.35, 0.65, 1.0);',
     '  float ang = atan(p.y, p.x);',
     '  float swirl = 0.5 + 0.5 * sin(ang * 3.0 + d * 7.0 - uTime * 3.0);',
     '  float edge = smoothstep(0.82, 1.0, d);',
     '  float alpha = a * ((0.22 + 0.3 * swirl) * (1.0 - edge) + 0.55 * edge);',
     '  if (kind > 2.5) {',
     '    float pulse = 0.6 + 0.4 * sin(uTime * 10.0);',
-    '    alpha = a * (smoothstep(0.86, 0.97, d) * pulse + 0.08 * prog);',
+    '    float fillR = 1.0 - smoothstep(prog - 0.03, prog, d);',
+    '    float ring = smoothstep(0.9, 0.97, d) * (1.0 - smoothstep(0.97, 1.0, d));',
+    '    alpha = a * (ring * (0.55 + 0.45 * pulse) + fillR * (kind > 3.5 ? 0.22 : 0.34));',
     '  }',
     '  alpha *= 1.0 - smoothstep(0.92, 1.0, prog) * 0.0;',
     '  gl_FragColor = vec4(col, alpha);',
@@ -117,7 +119,7 @@
     '  float wob = 0.5 + 0.5 * sin(vP.x * 1.7 + uTime * 1.3) * sin(vP.y * 1.9 - uTime * 1.1);',
     '  float edge = 1.0 - smoothstep(0.0, 1.2, abs(dist));',
     '  vec3 col = mix(vec3(0.45, 0.2, 0.75), vec3(0.3, 0.9, 0.55), wob);',
-    '  gl_FragColor = vec4(col, 0.16 + 0.12 * wob + 0.4 * edge);',
+    '  gl_FragColor = vec4(col, 0.3 + 0.12 * wob + 0.45 * edge);',
     '  #include <colorspace_fragment>',
     '}'
   ].join('\n');
@@ -394,6 +396,7 @@
     root.add(state.ices);
 
     initRings(root);
+    initOverlay();
     state.ready = true;
     KA.Gfx.onRestored(() => { /* Partikelmaterialien hochladen lassen */ Object.keys(state.pools).forEach(k => state.pools[k].mat.dispose()); });
   }
@@ -465,7 +468,7 @@
   }
 
   /* Zonen (sim.areas): kind fire/heal/ice/warn; t = Restzeit, T = Gesamtzeit */
-  const ZONE_KIND = { fire: 0, heal: 1, ice: 2, warn: 3 };
+  const ZONE_KIND = { fire: 0, heal: 1, ice: 2, warn: 3, ownwarn: 4 };
   function setZones(areas) {
     if (!state.ready) return;
     const m = state.zones.instanceMatrix.array, za = state.zones.geometry.attributes.aZ.array;
@@ -475,8 +478,9 @@
       if (a.kind === 'gas') continue;
       const kind = ZONE_KIND[a.kind] == null ? 0 : ZONE_KIND[a.kind];
       const T = a.T > 0 ? a.T : 1;
-      const prog = a.kind === 'warn' ? 1 - Math.max(0, a.t) / T : Math.min(1, Math.max(0, a.t) / T);
-      const alpha = a.kind === 'warn' ? 0.9 : Math.min(1, Math.max(0.15, a.t * 3));
+      const isWarn = a.kind === 'warn' || a.kind === 'ownwarn';
+      const prog = isWarn ? 1 - Math.max(0, a.t) / T : Math.min(1, Math.max(0, a.t) / T);
+      const alpha = isWarn ? 0.9 : Math.min(1, Math.max(0.15, a.t * 3));
       const r = a.r * 2;
       const o = n * 16;
       m[o] = r; m[o + 1] = 0; m[o + 2] = 0; m[o + 3] = 0;
@@ -532,6 +536,34 @@
     };
     write(state.shields, shieldList || [], 1, 0.62);
     write(state.ices, iceList || [], 1, 0.52);
+  }
+
+  /* Randtoenung: Vignette direkt vor der Kamera, sichtbar, wenn man im Gas steht */
+  function initOverlay() {
+    const c = document.createElement("canvas"); c.width = 64; c.height = 64; const g = c.getContext("2d");
+    const gr = g.createRadialGradient(32, 32, 14, 32, 32, 32);
+    gr.addColorStop(0, "rgba(120,60,200,0)");
+    gr.addColorStop(0.55, "rgba(120,60,200,0.15)");
+    gr.addColorStop(1, "rgba(150,90,230,1)");
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthTest: false, depthWrite: false });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+    mesh.position.set(0, 0, -1);
+    mesh.renderOrder = 999;
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    state.overlay = mesh;
+  }
+  /* Randtoenung staerke 0..1 bei Bildbreite/-hoehe-Verhaeltnis aspect (Kamera-FOV 26 Grad, Abstand 1) */
+  function setOverlay(alpha, aspect) {
+    const o = state.overlay;
+    if (!o) return;
+    const h = 2 * Math.tan(13 * Math.PI / 180) * 1.02;
+    o.scale.set(h * aspect, h, 1);
+    o.material.opacity = alpha;
+    o.visible = alpha > 0.01;
   }
 
   /* ---------- Einheitenringe und Richtungspfeil (eigenes Mesh, lesbar auf jedem Boden) ---------- */
@@ -760,6 +792,8 @@
     get ready() { return state.ready; },
     /* Zum Debuggen: Gas-Mesh und Zonen-Mesh */
     get gas() { return state.gas; },
+    get overlay() { return state.overlay; },
+    setOverlay,
     get zones() { return state.zones; },
     stats() { return { norm: state.pools.norm ? state.pools.norm.slots.filter(s => s.on).length : 0, add: state.pools.add ? state.pools.add.slots.filter(s => s.on).length : 0 }; }
   };

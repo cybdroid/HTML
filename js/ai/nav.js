@@ -6,6 +6,7 @@
   const SQ2 = Math.SQRT2;
   const N = KA.Nav = {};
   const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, SQ2], [1, -1, SQ2], [-1, 1, SQ2], [-1, -1, SQ2]];
+  const DIRS_REV = DIRS.slice().reverse();
   let scratch = null;
 
   /* Gitter einer Karte: begehbar = nicht Mauer/Fels/Wasser/Kiste (Gebuesch ist begehbar).
@@ -69,6 +70,8 @@
     S.gen++;
     const gen = S.gen;
     const start = sy * w + sx, goal = ty * w + tx;
+    /* Nachbarreihenfolge je Zielrichtung spiegeln: gleich gute Wege werden fuer beide Teams gleich gewaehlt (S1-34) */
+    const dirs = ty < sy ? DIRS_REV : DIRS;
     const hk = [], hf = [];           // Heap: Knoten und Prioritaet
     const hpush = (k, f) => {
       let i = hk.length; hk.push(k); hf.push(f);
@@ -110,7 +113,7 @@
       if (++expanded > (maxNodes || 3000)) break;
       const cx = cur % w, cy = (cur - cx) / w;
       for (let d = 0; d < 8; d++) {
-        const dd = DIRS[d], nx = cx + dd[0], ny = cy + dd[1];
+        const dd = dirs[d], nx = cx + dd[0], ny = cy + dd[1];
         if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
         const nk = ny * w + nx;
         if (!g.walk[nk] || S.closed[nk] === gen) continue;

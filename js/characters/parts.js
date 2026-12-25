@@ -296,7 +296,7 @@
     knolle:   { eye: 'big', iris: '#2f8f3a', eyeScale: 0.95, brow: 'soft', mouth: 'gap', blush: true },
     tuefti:   { eye: 'big', iris: '#2fb8b0', eyeScale: 1.0, brow: 'frech', mouth: 'grin', blush: true },
     frostine: { eye: 'big', iris: '#53d8ff', eyeScale: 1.0, lashes: true, brow: 'cool', mouth: 'smirk', blush: false },
-    zack:     { eye: 'glow', iris: '#27f5a4', eyeScale: 1.0, brow: 'grimm', mouth: 'none', blush: false },
+    zack:     { eye: 'glow', iris: '#27f5a4', eyeScale: 1.0, brow: 'none', mouth: 'none', blush: false },
     donna:    { eye: 'big', iris: '#3557ff', eyeScale: 1.0, lashes: true, brow: 'spott', mouth: 'grin', blush: true },
     kralle:   { eye: 'none', brow: 'grimm', mouth: 'tooth', blush: false }
   };
@@ -315,9 +315,21 @@
     g.closePath(); g.fill();
   }
 
+  /* Abgerundetes Rechteck ueber arcTo (funktioniert ab Chrome 80; roundRect erst ab 99) */
+  function rrect(g, x, y, w, h, r) {
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.arcTo(x + w, y, x + w, y + h, r);
+    g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r);
+    g.arcTo(x, y, x + w, y, r);
+    g.closePath();
+  }
+
   /* Augenbrauen (gefuellt). side -1 links, +1 rechts. Haltung je nach Stil und Ausdruck */
   function drawBrow(g, cfg, side, expr) {
     const t = 15, st = cfg.brow, L = side < 0;
+    if (st === 'none') return;
     if (st === 'bar') { setInk(g); g.fillRect(L ? 52 : 152, 46, 52, 14); return; }
     // Grundlage: aussen (x 50 bzw. 206) und innen (x 108 bzw. 148)
     let oy = 48, iy = 48, arch = 36;
@@ -364,8 +376,8 @@
       g.fillStyle = '#eafff4'; g.beginPath(); g.ellipse(cx, cy, RX * 0.3, RY * 0.4, 0, 0, Math.PI * 2); g.fill();
       g.strokeStyle = cfg.iris; g.lineWidth = 5; g.stroke();
     } else if (st === 'led') {
-      setInk(g); g.beginPath(); g.roundRect(cx - RX * 0.9, cy - RY * 0.72, RX * 1.8, RY * 1.44, 12); g.fill();
-      g.fillStyle = cfg.iris; g.beginPath(); g.roundRect(cx - RX * 0.72, cy - RY * 0.56, RX * 1.44, RY * 1.12, 9); g.fill();
+      setInk(g); rrect(g, cx - RX * 0.9, cy - RY * 0.72, RX * 1.8, RY * 1.44, 12); g.fill();
+      g.fillStyle = cfg.iris; rrect(g, cx - RX * 0.72, cy - RY * 0.56, RX * 1.44, RY * 1.12, 9); g.fill();
       g.fillStyle = '#fff8cc'; g.beginPath(); g.arc(cx + RX * 0.3, cy - RY * 0.2, RX * 0.12, 0, Math.PI * 2); g.fill();
     } else if (st === 'dot') {
       setInk(g); g.beginPath(); g.ellipse(cx, cy, RX * 0.42, RY * 0.5, 0, 0, Math.PI * 2); g.fill();

@@ -34,7 +34,8 @@
   async function loadAll() {
     const OC = OfflineCtor();
     if (!OC || !KA.Music || !KA.SFX) return;
-    const jobs = [['m', 'menu'], ...KA.SFX.NAMES.map(n => ['s', n]), ['m', 'battle'], ['m', 'battle2'], ['m', 'overtime'], ['m', 'victory'], ['m', 'defeat']];
+    // Reihenfolge: Menue, Kampf (zwei Stuecke und Overtime) zuerst, danach die Effekte in Haeppchen, zuletzt Sieg und Niederlage
+    const jobs = [['m', 'menu'], ['m', 'battle'], ['m', 'battle2'], ['m', 'overtime'], ...KA.SFX.NAMES.map(n => ['s', n]), ['m', 'victory'], ['m', 'defeat']];
     for (const [kind, name] of jobs) {
       try {
         if (kind === 's') {
@@ -120,7 +121,10 @@
     // Kampfmusik: zwei Stuecke, pro Aufruf zufaellig gewaehlt
     if (name === 'battle') name = Math.random() < 0.5 ? 'battle' : 'battle2';
     want = name || null;
-    if (ctx) startTrack(want);
+    if (!ctx) return;
+    // Gewuenschter Track noch nicht gerendert: vorheriges Stueck ausblenden (ein Match darf nie mit Menuemusik laufen)
+    if (want && !musBuf[want]) { if (cur) { fadeOut(cur, nowSec()); cur = null; } return; }
+    startTrack(want);
   };
 
   /* ---------- Effekte ---------- */
@@ -171,6 +175,11 @@
 
   /* ---------- Simulations-Ereignisse -> Effekte ---------- */
   function unitOf(sim, id) { try { return sim && sim.unitById ? sim.unitById(id) : null; } catch (e) { return null; } }
+  /* Ist die Einheit fuer den eigenen Kaempfer sichtbar? Eigene Team immer; Gegner nur ausserhalb von Gebuesch */
+  function seen(sim, lu, u) {
+    if (!lu || !u || u.team === lu.team) return true;
+    try { return sim && sim.canSee ? !!sim.canSee(lu.team, u) : true; } catch (e) { return true; }
+  }
 
   AU.handleEvents = function (events, sim, localUnit) {
     if (!events || !events.length) return;
@@ -194,10 +203,13 @@
           case 'damage':
             if (e.targetId === lid) AU.sfx('hurt', { vol: Math.min(1, 0.55 + (e.amount || 0) / 2500) });
             break;
-          case 'heal':
+          case 'heal': {
+            const tu = unitOf(sim, e.targetId);
+            if (tu && !seen(sim, localUnit, tu)) break;
             if (e.targetId === lid) AU.sfx('heal', { vol: 0.7 });
             else AU.sfx('heal', { x: e.x, y: e.y, vol: 0.45 });
             break;
+          }
           case 'explosion':
             AU.sfx('explosion', { x: e.x, y: e.y, vol: 0.9 });
             break;
@@ -207,9 +219,12 @@
           case 'land':
             AU.sfx('land', { x: e.x, y: e.y, vol: 0.9 });
             break;
-          case 'dash':
+          case 'dash': {
+            const du = unitOf(sim, e.unitId);
+            if (du && !seen(sim, localUnit, du)) break;
             AU.sfx('dash', { x: e.x1, y: e.y1, vol: 0.7 });
             break;
+          }
           case 'gadget':
             AU.sfx('gadget', { x: e.x, y: e.y, vol: e.unitId === lid ? 0.8 : 0.5 });
             break;
@@ -247,6 +262,7 @@
           case 'status': {
             const u = unitOf(sim, e.unitId);
             const st = 'status.' + e.status;
+            if (u && !seen(sim, localUnit, u)) break;
             if (KA.SFX.RECIPE[st]) AU.sfx(st, { x: u ? u.x : undefined, y: u ? u.y : undefined, vol: e.unitId === lid ? 0.9 : 0.6 });
             break;
           }
@@ -264,6 +280,7 @@
             break;
           case 'announce':
             if (e.key === 'ko') AU.sfx('ko', { vol: 1 });
+            else if (e.key === 'overtime') { AU.sfx('overtime', { vol: 0.9 }); AU.playMusic('overtime'); }
             break;
           case 'modeCountdown':
             AU.sfx('modeTick', { vol: 0.6, gap: 0.2 });

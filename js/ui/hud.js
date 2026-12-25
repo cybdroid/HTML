@@ -13,7 +13,7 @@
   let els = {};
   let sim = null, localId = null, local = null, mode = null, active = false;
   let ban = null, banOp = -1, banSc = -1;   // genau ein Banner gleichzeitig, Lebensdauer in update()
-  let feed = [], toastT = 0, resultShown = false;
+  let feed = [], toastT = 0, resultShown = false, superShown = false;
   let bundles = [];
   let chips = [];
   let pauseOpen = false, muted = false, prevVol = null;
@@ -64,6 +64,7 @@
         '<div class="hud-feed" data-role="feed"></div>' +
         '<div class="hud-toast" data-role="toast"></div>' +
         '<div class="hud-respawn" data-role="respawn"></div>' +
+        '<div class="hud-cdbig" data-role="cdbig"></div>' +
       '</div>' +
       '<div class="hud-banner" data-role="banner"><div class="hud-btext" data-role="btext"></div><div class="hud-bsub" data-role="bsub"></div></div>';
     els = {};
@@ -86,7 +87,7 @@
     els.pauseBtn = modalRoot.querySelector('[data-role="pause-btn"]');
     els.pmodal = modalRoot.querySelector('[data-role="pmodal"]');
     els.soundBtn = modalRoot.querySelector('[data-role="sound"]');
-    els.pauseBtn.addEventListener('click', () => H.openPause());
+    els.pauseBtn.addEventListener('pointerup', () => H.openPause());
     modalRoot.querySelector('[data-act="resume"]').addEventListener('click', () => H.closePause());
     modalRoot.querySelector('[data-act="sound"]').addEventListener('click', toggleSound);
     modalRoot.querySelector('[data-act="quit"]').addEventListener('click', () => {
@@ -129,7 +130,7 @@
     sim = s; localId = lid; local = sim.unitById(lid);
     mode = modeObj() || (match && KA.Modes[match.mode]) || KA.Modes.gemgrab;
     active = true;
-    ban = null; banOp = -1; banSc = -1; feed = []; toastT = 0; bundles = []; resultShown = false;
+    ban = null; banOp = -1; banSc = -1; feed = []; toastT = 0; bundles = []; resultShown = false; superShown = false;
     hpShown.clear(); cache.clear(); scoreT = 0;
     if (modalRoot && !document.body.contains(modalRoot)) {
       const host = document.getElementById('modal');
@@ -140,6 +141,8 @@
     pauseOpen = false;
     setText(els.mode, mode.name);
     hideBanner();
+    streakN = 0; streakT = -99;
+    els.cdbig.classList.remove('on', 'hot', 'foe');
     els.feed.innerHTML = '';
     buildTeams();
     els.progress.classList.remove('on');
@@ -148,6 +151,9 @@
   };
 
   H.stop = function () {
+    /* Ton aus der Pause nicht ins Menue mitnehmen (S2-11) */
+    if (muted && KA.Audio && prevVol) { KA.Audio.setVolumes(prevVol); muted = false; }
+    if (els.soundBtn) els.soundBtn.textContent = 'Ton aus';
     active = false;
     pauseOpen = false;
     if (els.pmodal) els.pmodal.classList.remove('on');
@@ -164,6 +170,7 @@
   H.openPause = function () {
     if (!active || pauseOpen) return;
     pauseOpen = true;
+    hideBanner();   // Banner nicht ueber dem Pause-Dialog (S2-10)
     els.pmodal.classList.add('on');
     els.pauseBtn.classList.add('off');
     if (KA.App && KA.App.setPaused) KA.App.setPaused(true);
@@ -259,6 +266,15 @@
         fill.style.transform = 'scaleX(' + U.clamp(h.progress.value, 0, 1).toFixed(3) + ')';
         fill.style.background = h.progress.team === local.team ? 'linear-gradient(#7fe39a,#2fb35a)' : 'linear-gradient(#ff9a9a,#c63a3a)';
       } else els.progress.classList.remove('on');
+      /* Kristall-Countdown gross oben mittig, in Teamfarbe */
+      if (h.progress && h.progress.team != null && h.center) {
+        setText(els.cdbig, h.center.text || '');
+        els.cdbig.classList.add('on');
+        els.cdbig.classList.toggle('foe', h.progress.team !== local.team);
+        const n = parseInt(String(h.center.text || '').replace(/\D+/g, ''), 10) || 0;
+        els.cdbig.classList.toggle('hot', n > 0 && n <= 5);
+        els.progress.classList.remove('on');
+      } else els.cdbig.classList.remove('on', 'hot', 'foe');
     }
     const t = sim.timeLeft || 0;
     setText(els.time, U.fmtTime(t));
@@ -310,16 +326,29 @@
     els.toast.classList.add('on');
     toastT = 2.2;
   }
+  /* Killfeed: Farbe nach Beziehung zum Spieler (ich gruen, eigenes Team blau, Gegner rot); ohne Killer Totenkopf (Gas) */
+  function relClass(u) { return !u || !local ? 'foe' : u.id === localId ? 'me' : u.team === local.team ? 'own' : 'foe'; }
   function addFeed(ev) {
     const v = unitFor(ev.unitId), k = unitFor(ev.killerId);
     if (!v) return;
     const line = document.createElement('div');
-    line.className = 'hud-feed-line' + (k && k.team === (local && local.team) ? ' own' : '');
-    const killer = k ? '<span class="k">' + U.esc(k.name) + '</span>' : '';
-    line.innerHTML = killer + (killer ? ' <span class="hud-x">' + icon('sword') + '</span> ' : '') + '<span class="v">' + U.esc(v.name) + '</span>';
+    line.className = 'hud-feed-line';
+    const head = k
+      ? '<span class="k-' + relClass(k) + '">' + U.esc(k.name) + '</span> <span class="hud-x">' + icon('sword') + '</span> '
+      : '<span class="hud-x">' + icon('skull') + '</span> ';
+    line.innerHTML = head + '<span class="v-' + relClass(v) + '">' + U.esc(v.name) + '</span>';
     els.feed.appendChild(line);
     feed.push({ el: line, t: 4.5 });
     while (feed.length > 4) { const old = feed.shift(); old.el.remove(); }
+  }
+
+  /* Serie eigener Abschuesse innerhalb von 10 s: kurze Meldung oben, nicht im Blickfeld */
+  const STREAK = ['Besiegt!', 'Doppelschlag!', 'Dreierpack!', 'Krawallmacher!', 'Unaufhaltsam!'];
+  let streakN = 0, streakT = -99;
+  function streakKill() {
+    streakN = now - streakT < 10 ? streakN + 1 : 1;
+    streakT = now;
+    toast(STREAK[Math.min(streakN, STREAK.length) - 1]);
   }
 
   /* ---------- Ereignisse ---------- */
@@ -346,6 +375,7 @@
           break;
         case 'death':
           addFeed(ev);
+          if (ev.killerId === localId && ev.unitId !== localId) streakKill();
           break;
         case 'damage':
           addBundle(ev.targetId, ev.x, ev.y, ev.amount, false);
@@ -354,7 +384,11 @@
           addBundle(ev.targetId, ev.x, ev.y, ev.amount, true);
           break;
         case 'superReady':
-          if (ev.unitId === localId) toast('Super bereit!');
+          /* Erstes Super je Match gross, danach nur noch dezent */
+          if (ev.unitId === localId) {
+            if (!superShown) { superShown = true; banner('Super bereit!', '', 'green', false); }
+            else toast('Super bereit!');
+          }
           break;
         case 'modeCountdown':
           break;
@@ -497,9 +531,23 @@
       }
     }
 
+    /* Krone ueber dem Kristalltraeger mit den meisten Kristallen (Kristalljagd) */
+    if (mode && mode.id === 'gemgrab') {
+      let top = null;
+      for (const it of items) if ((it.u.gems || 0) > 0 && (!top || it.u.gems > top.u.gems)) top = it;
+      if (top) {
+        const cx = top.px, cy = top.box.y - uu * 1.4;
+        ctx.fillStyle = '#ffd23a'; ctx.strokeStyle = INK; ctx.lineWidth = uu * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - uu * 2.2, cy); ctx.lineTo(cx - uu * 2.4, cy - uu * 2.6); ctx.lineTo(cx - uu * 1.1, cy - uu * 1.3);
+        ctx.lineTo(cx, cy - uu * 2.9); ctx.lineTo(cx + uu * 1.1, cy - uu * 1.3); ctx.lineTo(cx + uu * 2.4, cy - uu * 2.6); ctx.lineTo(cx + uu * 2.2, cy);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    }
+
     /* Strukturen: Tresor, Geschuetz, Kiste */
     for (const s of sim.structures) {
-      if (!s.alive || s.maxHp == null || s.kind === 'box') continue;
+      if (!s.alive || s.maxHp == null || s.kind === 'box' || s.kind === 'mine') continue;   // Minen verraten sich nicht
       const p = R.project(s.x, s.y, 1.6);
       if (!p || !p.visible) continue;
       const f = U.clamp(s.hp / s.maxHp, 0, 1);
@@ -523,6 +571,7 @@
       const age = now - b.t;
       if (age > 1.1) { bundles.splice(i, 1); continue; }
       const tgt = unitFor(b.target);
+      if (tgt && tgt.team !== local.team && !sim.canSee(local.team, tgt)) continue;
       const bx = tgt ? tgt.px + (tgt.x - tgt.px) * alpha : b.x, by = tgt ? tgt.py + (tgt.y - tgt.py) * alpha : b.y;
       const p = R.project(bx, by, 2.6);
       if (!p || !p.visible) continue;

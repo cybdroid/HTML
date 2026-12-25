@@ -25,33 +25,58 @@
   }
 
   /* Angriffsrichtung: manuell (aim) oder Auto-Zielen. Liefert { a, frac } */
-  function resolveAim(sim, u, aim, range, spd) {
+  /* Verzoegerte Einschlaege, die auch nach dem Tod des Schuetzen ankommen (S1-07) */
+  function announce(sim, delay, fn) { (sim.delayed || (sim.delayed = [])).push({ t: delay, fn }); }
+
+  /* Angriffsrichtung: manuell (aim) oder Auto-Zielen. opt.tp: Zielpunkt-Faehigkeit (nur dann wirkt die Zielstick-Laenge, S1-08);
+   * opt.los: Sichtlinie beim Auto-Zielen (Wuerfe ueber Mauern brauchen sie nicht). Liefert { a, frac, auto }. */
+  function resolveAim(sim, u, aim, range, spd, opt) {
+    opt = opt || {};
+    const tp = !!opt.tp;
     if (aim && (aim.dx || aim.dy)) {
       const m = Math.hypot(aim.dx, aim.dy) || 1;
-      const frac = U.clamp(aim.mag == null ? 1 : aim.mag, 0.25, 1);
-      return { a: Math.atan2(aim.dy / m, aim.dx / m), frac, auto: false };
+      const frac = tp ? U.clamp(aim.mag == null ? 1 : aim.mag, 0.25, 1) : 1;
+      return { a: Math.atan2(aim.dy / m, aim.dx / m), frac, auto: false, dist: range * U.clamp(aim.mag == null ? 1 : aim.mag, 0.4, 1) };
     }
-    const t = sim.autoAim(u, range, spd || 0);
-    // Projektile fliegen auf Auto-Zielen die volle Reichweite (sonst bleiben sie vor einem zurueckweichenden Ziel stehen)
-    const frac = spd > 0 ? 1 : U.clamp(t.mag, 0.35, 1);
-    return { a: Math.atan2(t.dy, t.dx), frac, auto: true };
+    const t = sim.autoAim(u, range, spd || 0, opt.los !== false);
+    return { a: Math.atan2(t.dy, t.dx), frac: tp ? U.clamp(t.mag, 0.35, 1) : 1, auto: true, dist: range * U.clamp(t.mag, 0.25, 1) };
   }
 
-  /* Kegel vor der Einheit (Nahkampf): Treffer innerhalb Laenge und Breite */
+  /* Salven bleiben auf den Zielpunkt gerichtet, auch wenn der Schuetze dabei laeuft (sonst faechern sie weit auf) */
+  function salvoAngle(u, r, x0, y0) {
+    const tx = x0 + Math.cos(r.a) * r.dist, ty = y0 + Math.sin(r.a) * r.dist;
+    return () => (Math.hypot(tx - u.x, ty - u.y) > 1 ? Math.atan2(ty - u.y, tx - u.x) : r.a);
+  }
+
+  /* Kegel vor der Einheit (Nahkampf): Treffer innerhalb Laenge und Breite. Wand verdeckt (S1-10), Gebuesch nicht,
+   * Tresor/Kisten/Geschuetze im Kegel zaehlen (S1-03). Laden je wirksamem Treffer (S1-06). */
   function coneHit(sim, u, a, len, width, dmg, opts) {
     const cx = Math.cos(a), cy = Math.sin(a);
+    const inCone = (x, y, rr) => {
+      const dx = x - u.x, dy = y - u.y;
+      const along = dx * cx + dy * cy;
+      if (along < -rr || along > len + rr) return -1;
+      if (Math.abs(-dx * cy + dy * cx) > width / 2 + rr) return -1;
+      return Math.max(0.001, Math.hypot(dx, dy));
+    };
     let n = 0;
     for (const v of sim.units) {
-      if (v.team === u.team || !v.alive || v.air || !sim.canSee(u.team, v)) continue;
-      const dx = v.x - u.x, dy = v.y - u.y;
-      const along = dx * cx + dy * cy;
-      if (along < -v.r || along > len + v.r) continue;
-      const lat = Math.abs(-dx * cy + dy * cx);
-      if (lat > width / 2 + v.r) continue;
-      const dd = Math.max(0.001, Math.hypot(dx, dy));
-      C.damage(sim, v, dmg, u, { knock: opts && opts.knock ? { dx: dx / dd, dy: dy / dd, dist: opts.knock } : null, status: opts && opts.status, type: opts && opts.type });
-      if (opts && opts.chg) C.charge(sim, u, opts.chg, v);
+      if (v.team === u.team || !v.alive || v.air) continue;
+      if (v.cloakT > 0 && v.revealT <= 0) continue;
+      if (!P.lineClear(sim.map, u.x, u.y, v.x, v.y)) continue;
+      const dd = inCone(v.x, v.y, v.r);
+      if (dd < 0) continue;
+      const knock = opts && opts.knock ? { dx: (v.x - u.x) / dd, dy: (v.y - u.y) / dd, dist: opts.knock } : null;
+      const dealt = C.damage(sim, v, dmg, u, { knock, status: opts && opts.status, type: opts && opts.type });
+      if (dealt > 0 && opts && opts.chg) C.charge(sim, u, opts.chg, v);
       sim.emit('hit', { x: v.x, y: v.y, style: opts && opts.style || 'punch', targetId: v.id, ownerId: u.id });
+      n++;
+    }
+    for (const s of sim.structures) {
+      if (s.team === u.team || !s.alive) continue;
+      if (inCone(s.x, s.y, s.r) < 0 || !P.lineClear(sim.map, u.x, u.y, s.x, s.y)) continue;
+      const dealt = C.damage(sim, s, dmg, u, { type: opts && opts.type });
+      if (dealt > 0 && opts && opts.chg) C.charge(sim, u, opts.chg, s);
       n++;
     }
     return n;
@@ -62,7 +87,7 @@
     /* Fächer aus Sternsplittern, naehe = mehr Schaden */
     spread(sim, u, d, r) {
       const at = d.attack, n = at.count, spread = (at.spread || 30) * DEG;
-      const rng = at.range * r.frac;
+      const rng = at.range;   // volle Reichweite; mag nur bei Zielpunkt-Faehigkeiten (S1-08)
       for (let i = 0; i < n; i++) {
         const a = r.a + (n > 1 ? (i / (n - 1) - 0.5) * spread : 0);
         C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'attack', style: at.style, x: u.x, y: u.y, angle: a,
@@ -73,11 +98,11 @@
     },
     /* Salve aus geraden Naegeln */
     burst(sim, u, d, r) {
-      const at = d.attack, rng = at.range * r.frac;
+      const at = d.attack, rng = at.range, angle = salvoAngle(u, r, u.x, u.y);
       for (let i = 0; i < at.count; i++) {
         schedule(u, i * at.interval, () => {
           if (!u.alive) return;
-          const a = r.a;
+          const a = angle();
           C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'attack', style: at.style, x: u.x, y: u.y, angle: a,
             speed: at.projSpeed, r: at.projRadius, range: rng, dmg: at.damage * dmgMul(u), chg: at.charge });
           shotEvent(sim, u, at.style, u.x, u.y, a);
@@ -117,7 +142,7 @@
     wave(sim, u, d, r) {
       const at = d.attack;
       C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'attack', style: at.style, x: u.x, y: u.y, angle: r.a,
-        speed: at.projSpeed, r: at.width / 2, range: at.range * r.frac, dmg: at.damage * dmgMul(u), pierce: true, chg: at.charge });
+        speed: at.projSpeed, r: at.width / 2, range: at.range, dmg: at.damage * dmgMul(u), pierce: true, chg: at.charge, rg: [at.width / 2, (at.widthEnd || at.width) / 2] });
       shotEvent(sim, u, at.style, u.x, u.y, r.a);
       return true;
     },
@@ -125,7 +150,7 @@
     pierce(sim, u, d, r) {
       const at = d.attack;
       C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'attack', style: at.style, x: u.x, y: u.y, angle: r.a,
-        speed: at.projSpeed, r: at.projRadius, range: at.range * r.frac, dmg: at.damage * dmgMul(u), pierce: true, chg: at.charge,
+        speed: at.projSpeed, r: at.projRadius, range: at.range, dmg: at.damage * dmgMul(u), pierce: true, chg: at.charge,
         status: { kind: 'slow', time: at.slowTime, mul: at.slow } });
       shotEvent(sim, u, at.style, u.x, u.y, r.a);
       return true;
@@ -133,19 +158,26 @@
     /* Sprint durch die Gegner: trifft alle auf der Strecke, einmal pro Gegner */
     dash(sim, u, d, r) {
       const at = d.attack;
-      const dist = at.range * r.frac;
+      const dist = at.range;
       const vx = Math.cos(r.a), vy = Math.sin(r.a);
       const hit = new Set();
       const dmg = at.damage * dmgMul(u);
-      u.dash = { t: 0, T: at.dashTime, vx: vx * dist / at.dashTime, vy: vy * dist / at.dashTime, hit,
+      u.dash = { t: 0, x0: u.x, y0: u.y, T: at.dashTime, vx: vx * dist / at.dashTime, vy: vy * dist / at.dashTime, hit,
         onTick: (s, self) => {
           for (const v of s.units) {
             if (v.team === self.team || !v.alive || hit.has(v.id)) continue;
             if (U.segDist(v.x, v.y, self.px, self.py, self.x, self.y) > at.width / 2 + v.r) continue;
             hit.add(v.id);
-            C.damage(s, v, dmg, self, { knock: { dx: vx, dy: vy, dist: 0.6 }, type: 'attack' });
-            C.charge(s, self, at.charge, v);
+            const dealt = C.damage(s, v, dmg, self, { knock: { dx: vx, dy: vy, dist: 0.6 }, type: 'attack' });
+            if (dealt > 0) C.charge(s, self, at.charge, v);
             s.emit('hit', { x: v.x, y: v.y, style: at.style, targetId: v.id, ownerId: self.id });
+          }
+          for (const st of s.structures) {   // Tresor/Kiste/Geschuetz im Weg (S1-03)
+            if (st.team === self.team || !st.alive || hit.has(st.id)) continue;
+            if (U.segDist(st.x, st.y, self.px, self.py, self.x, self.y) > at.width / 2 + st.r) continue;
+            hit.add(st.id);
+            const dealt = C.damage(s, st, dmg, self, { type: 'attack' });
+            if (dealt > 0) C.charge(s, self, at.charge, st);
           }
         } };
       shotEvent(sim, u, at.style, u.x, u.y, r.a);
@@ -156,7 +188,7 @@
     bounce(sim, u, d, r) {
       const at = d.attack;
       C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'attack', style: at.style, x: u.x, y: u.y, angle: r.a,
-        speed: at.projSpeed, r: at.projRadius, range: at.range * r.frac + 2, dmg: at.damage * dmgMul(u),
+        speed: at.projSpeed, r: at.projRadius, range: at.range + 2, dmg: at.damage * dmgMul(u),
         bounces: at.bounces, bounceRange: at.bounceRange, chg: at.charge });
       shotEvent(sim, u, at.style, u.x, u.y, r.a);
       return true;
@@ -164,10 +196,10 @@
     /* Scharfschuss, Schaden steigt mit der Entfernung */
     sniper(sim, u, d, r) {
       const at = d.attack;
-      let dmg = at.damage * dmgMul(u);
-      if (starOn(u) && u.def.star.kind === 'bushDamage' && u.inBush) dmg += u.def.star.damage * dmgMul(u);
+      const bonus = starOn(u) && u.def.star.kind === 'bushDamage' && u.inBush ? u.def.star.damage * dmgMul(u) : 0;   // +500 auf Schaden und Mindestschaden (S1-15)
+      const dmg = at.damage * dmgMul(u) + bonus;
       C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'attack', style: at.style, x: u.x, y: u.y, angle: r.a,
-        speed: at.projSpeed, r: at.projRadius, range: at.range * r.frac, dmg, dmgMin: at.minDamage * dmgMul(u), chg: at.charge });
+        speed: at.projSpeed, r: at.projRadius, range: at.range, dmg, dmgMin: at.minDamage * dmgMul(u) + bonus, chg: at.charge });
       shotEvent(sim, u, at.style, u.x, u.y, r.a);
       return true;
     },
@@ -175,7 +207,7 @@
     split(sim, u, d, r) {
       const at = d.attack;
       C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'attack', style: at.style, x: u.x, y: u.y, angle: r.a,
-        speed: at.projSpeed, r: at.projRadius, range: at.range * r.frac, dmg: at.damage * dmgMul(u), chg: at.charge,
+        speed: at.projSpeed, r: at.projRadius, range: at.range, dmg: at.damage * dmgMul(u), chg: at.charge,
         split: { count: at.splitCount, dmg: at.splitDamage * dmgMul(u), range: at.splitRange, speed: at.splitSpeed, style: 'shardSmall', chg: at.splitCharge } });
       shotEvent(sim, u, at.style, u.x, u.y, r.a);
       return true;
@@ -193,7 +225,7 @@
   const SUPER = {
     /* Neun schwere Splitter, Rueckstoss, zerstoert Mauern */
     blast(sim, u, d, r) {
-      const s = d.super, n = s.count, spread = s.spread * DEG, rng = s.range * r.frac;
+      const s = d.super, n = s.count, spread = s.spread * DEG, rng = s.range;
       const status = starOn(u) && d.star.kind === 'superSlow' ? { kind: 'slow', time: d.star.time, mul: d.star.slow } : null;
       for (let i = 0; i < n; i++) {
         const a = r.a + (i / (n - 1) - 0.5) * spread;
@@ -205,13 +237,14 @@
     },
     /* Zwoelf Bohrer, durchschlagen Gegner und Mauern */
     barrage(sim, u, d, r) {
-      const s = d.super;
+      const s = d.super, angle = salvoAngle(u, r, u.x, u.y);
       for (let i = 0; i < s.count; i++) {
         schedule(u, i * s.interval, () => {
           if (!u.alive) return;
-          C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'super', style: s.style, x: u.x, y: u.y, angle: r.a,
-            speed: s.projSpeed, r: s.projRadius, range: s.range * r.frac, dmg: s.damage * dmgMul(u), pierce: true, breaksWalls: s.breaksWalls, chg: s.charge });
-          shotEvent(sim, u, s.style, u.x, u.y, r.a);
+          const a = angle();
+          C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'super', style: s.style, x: u.x, y: u.y, angle: a,
+            speed: s.projSpeed, r: s.projRadius, range: s.range, dmg: s.damage * dmgMul(u), pierce: true, breaksWalls: s.breaksWalls, chg: s.charge });
+          shotEvent(sim, u, s.style, u.x, u.y, a);
         });
       }
       u.busyT = s.count * s.interval;
@@ -232,18 +265,17 @@
     rain(sim, u, d, r) {
       const s = d.super, dist = s.range * r.frac;
       const cx = u.x + Math.cos(r.a) * dist, cy = u.y + Math.sin(r.a) * dist;
-      const dmg = s.damage * dmgMul(u);
+      const dmg = s.damage * dmgMul(u), ox = u.x, oy = u.y;   // Ursprung beim Wurf merken (Schuetze kann sterben)
       for (let i = 0; i < s.count; i++) {
         const a = sim.rng.range(0, TAU), d2 = Math.sqrt(sim.rng.next()) * s.scatter;
         const tx = cx + Math.cos(a) * d2, ty = cy + Math.sin(a) * d2;
         const delay = i * 0.12;
-        schedule(u, delay, () => {
-          if (!u.alive) return;
-          C.spawnLob(sim, { ownerId: u.id, team: u.team, x0: u.x, y0: u.y, x1: tx, y1: ty, flight: s.flight, radius: s.radius,
+        announce(sim, delay, () => {
+          C.spawnLob(sim, { ownerId: u.id, team: u.team, x0: ox, y0: oy, x1: tx, y1: ty, flight: s.flight, radius: s.radius,
             style: s.style, height: 2.4, src: u,
             onLand: sm => {
               C.radiusHit(sm, tx, ty, s.radius, u.team, u, dmg, { structures: true, chg: s.charge });
-              spawnPuddle(sm, u, tx, ty, s.puddle.time, s.puddle.dps, s.radius);
+              spawnPuddle(sm, u, tx, ty, s.puddle.time + (starOn(u) && d.star.kind === 'burnLonger' ? d.star.time : 0), s.puddle.dps, s.radius);   // Zaehe Glut auch im Regen (S1-20)
             } });
         });
       }
@@ -254,7 +286,7 @@
       const s = d.super;
       const dmg = starOn(u) && d.star.kind === 'healDamage' ? d.star.damage * u.lvlMul : 0;
       C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'super', style: s.style, x: u.x, y: u.y, angle: r.a,
-        speed: s.projSpeed, r: s.widthEnd / 2, range: s.range * r.frac, dmg, pierce: true, heal: s.heal * u.lvlMul });
+        speed: s.projSpeed, r: s.width / 2, range: s.range, dmg, pierce: true, heal: s.heal * u.lvlMul, rg: [s.width / 2, s.widthEnd / 2] });
       shotEvent(sim, u, s.style, u.x, u.y, r.a);
       return true;
     },
@@ -266,7 +298,7 @@
       C.spawnLob(sim, { ownerId: u.id, team: u.team, x0: u.x, y0: u.y, x1: tx, y1: ty, flight: s.flight, radius: s.radius,
         style: s.style, height: 1.2, src: u,
         onLand: sm => {
-          C.radiusHit(sm, tx, ty, s.radius, u.team, u, dmg, { status: { kind: 'stun', time: s.stun }, chg: s.charge });
+          C.radiusHit(sm, tx, ty, s.radius, u.team, u, dmg, { status: { kind: 'freeze', time: s.stun }, structures: true, chg: s.charge });   // Eisblock = freeze (S1-23), auch Tresore (S1-20)
           C.spawnArea(sm, { kind: 'ice', team: u.team, ownerId: u.id, x: tx, y: ty, r: s.radius, T: s.zoneTime, status: { kind: 'slow', time: 0.4, mul: s.slow } });
         } });
       return true;
@@ -284,7 +316,9 @@
     turret(sim, u, d, r) {
       const s = d.super;
       const dist = Math.max(1, s.range * r.frac);
-      const p = P.freeSpot(sim.map, u.x + Math.cos(r.a) * dist, u.y + Math.sin(r.a) * dist, 0.5, 3);
+      const p = P.landSpot(sim.map, u.x + Math.cos(r.a) * dist, u.y + Math.sin(r.a) * dist, 0.5, u.x, u.y);
+      // Nur ein Geschuetz pro Schuetze: das alte wird entfernt (S1-16)
+      for (const o of sim.structures) if (o.kind === 'turret' && o.alive && o.ownerId === u.id) C.structureDeath(sim, o, null);
       const hp = Math.round(s.hp * u.lvlMul * (starOn(u) && d.star.kind === 'turretHp' ? d.star.mul : 1));
       sim.spawnStructure({ kind: 'turret', team: u.team, ownerId: u.id, x: p.x, y: p.y, r: 0.5, hp, maxHp: hp,
         facing: r.a, life: 25, rate: s.rate, turretRange: s.turretRange, projSpeed: s.projSpeed, projRadius: s.projRadius,
@@ -299,7 +333,9 @@
       for (let i = 0; i < s.count; i++) {
         const a = sim.rng.range(0, TAU), d2 = Math.sqrt(sim.rng.next()) * s.scatter;
         const x = cx + Math.cos(a) * d2, y = cy + Math.sin(a) * d2;
-        schedule(u, s.delay + i * s.interval, () => {
+        const T = s.delay + i * s.interval;
+        C.spawnArea(sim, { kind: 'warn', team: u.team, ownerId: u.id, x, y, r: s.radius, T });   // Warnkreis am Boden: man kann ausweichen
+        announce(sim, T, () => {   // angekuendigt: kommt auch nach dem Tod (S1-07)
           sim.emit('lightning', { x, y, r: s.radius });
           C.radiusHit(sim, x, y, s.radius, u.team, u, dmg, { structures: true, type: 'super', chg: s.charge });
           if (s.breaksWalls) C.breakTiles(sim, x, y, s.radius * 0.7);
@@ -312,13 +348,15 @@
     hook(sim, u, d, r) {
       const s = d.super;
       C.spawnProjectile(sim, { ownerId: u.id, team: u.team, kind: 'super', style: s.style, x: u.x, y: u.y, angle: r.a,
-        speed: s.projSpeed, r: s.projRadius, range: s.range * r.frac, dmg: s.damage * dmgMul(u),
+        speed: s.projSpeed, r: s.projRadius, range: s.range, dmg: s.damage * dmgMul(u),
         status: { kind: 'stun', time: s.stun }, chg: s.charge,
         onHit: (sm, p, t) => {
-          if (!t.brawlerId || !t.alive) return;
+          if (!t.brawlerId || !t.alive || t.invulnT > 0 || t.air) return;   // Eisblock/Spawnschutz nicht ziehbar (S1-18)
           const o = sm.unitById(p.ownerId); if (!o) return;
           const dx = o.x - t.x, dy = o.y - t.y, dd = Math.max(0.001, Math.hypot(dx, dy));
-          C.knockUnit(sm, t, dx / dd, dy / dd, Math.max(0, dd - 1.1));
+          const k = Math.max(0, dd - 1.1);
+          // Zug als kurzer Flug: ueber Wasser und Huegel, Landung auf freier Kachel (S1-18)
+          sm.startAir(t, t.x + dx / dd * k, t.y + dy / dd * k, { T: 0.25, height: 0.2, event: false });
         } });
       shotEvent(sim, u, s.style, u.x, u.y, r.a);
       return true;
@@ -332,7 +370,7 @@
     dash(sim, u, d) {
       const g = d.gadget, dir = u.mx || u.my ? Math.atan2(u.my, u.mx) : u.facing;
       const T = 0.2;
-      u.dash = { t: 0, T, vx: Math.cos(dir) * g.dist / T, vy: Math.sin(dir) * g.dist / T, onTick: null };
+      u.dash = { t: 0, x0: u.x, y0: u.y, T, vx: Math.cos(dir) * g.dist / T, vy: Math.sin(dir) * g.dist / T, onTick: null };
       u.facing = dir;
       return true;
     },
@@ -392,8 +430,12 @@
 
   /* Angriff oder Super. aim = { dx, dy, mag } oder null (Auto-Zielen). fromBuffer: Aufruf aus dem Eingabepuffer */
   A.fire = function (sim, u, type, aim, fromBuffer) {
-    if (!canAct(sim, u) || u.dash) return false;
+    if (!canAct(sim, u)) return false;
     const d = u.def;
+    if (u.dash) {   // Angriff waehrend des Dashs wird gepuffert statt verschluckt (S1-22)
+      if (type === 'attack' && !fromBuffer) { u.attackBuf = 0.2; u.bufAim = aim; }
+      return false;
+    }
     if (u.frozenT > 0) return false;
 
     if (u.hasBall) {    // Krawallball (Modus H2): Angriff/Super des Traegers ist der Schuss, onAction liefert false ohne Ball
@@ -420,7 +462,7 @@
         if (u.noAmmoT <= 0) { u.noAmmoT = 0.6; sim.emit('noAmmo', { unitId: u.id }); }
         return false;
       }
-      const r = resolveAim(sim, u, aim, d.attack.range, d.attack.projSpeed || 0);
+      const r = resolveAim(sim, u, aim, d.attack.range, d.attack.projSpeed || 0, { los: d.attack.kind !== 'lob', tp: d.attack.kind === 'lob' });
       u.aimAngle = r.a; u.facing = r.a; u.revealT = 1;
       if (u.invulnSpawn) { u.invulnT = 0; u.invulnSpawn = false; }
       u.boostMul = u.nextDamageMul; u.nextDamageMul = 1;
@@ -428,6 +470,7 @@
       u.boostMul = 1;
       if (!ok) return false;
       u.ammo -= 1; u.attackT = 0; u.attackBuf = 0; u.bufAim = null;
+      u.regenBlock = 3;   // Angreifen setzt die Regeneration auf 3 s zurueck (S1-13)
       sim.emit('attack', { unitId: u.id, kind: d.attack.kind, style: d.attack.style, x: u.x, y: u.y, angle: r.a,
         aim: { dx: Math.cos(r.a), dy: Math.sin(r.a), mag: r.frac } });
       return true;
@@ -435,14 +478,15 @@
 
     if (type === 'super') {
       if (u.superCharge < 1 || u.busyT > 0) return false;
-      const r = resolveAim(sim, u, aim, d.super.range || 8, d.super.projSpeed || 0);
+      const tpS = ['leap', 'rain', 'freezezone', 'turret', 'strike'].includes(d.super.kind);
+      const r = resolveAim(sim, u, aim, d.super.range || 8, d.super.projSpeed || 0, { los: !tpS, tp: tpS });
       u.aimAngle = r.a; u.facing = r.a; u.revealT = 1;
       if (u.invulnSpawn) { u.invulnT = 0; u.invulnSpawn = false; }
       u.boostMul = u.nextDamageMul; u.nextDamageMul = 1;
       const ok = SUPER[d.super.kind](sim, u, d, r);
       u.boostMul = 1;
       if (!ok) return false;
-      u.superCharge = 0;
+      u.superCharge = 0; u.regenBlock = 3;
       if (starOn(u) && d.star.kind === 'superShield') u.starState.harden = d.star.time;
       sim.emit('super', { unitId: u.id, kind: d.super.kind, style: d.super.style, x: u.x, y: u.y, angle: r.a,
         aim: { dx: Math.cos(r.a), dy: Math.sin(r.a), mag: r.frac } });
@@ -452,7 +496,7 @@
   };
 
   A.gadget = function (sim, u) {
-    if (!canAct(sim, u) || !gadgetOn(u)) return false;
+    if (!canAct(sim, u) || !gadgetOn(u) || u.frozenT > 0) return false;   // Eingefroren: keine Gadgets (S1-23)
     if (u.gadgetUses <= 0 || u.gadgetCd > 0 || u.hasBall) return false;
     const d = u.def;
     const fn = GADGET[d.gadget.kind];
@@ -483,12 +527,13 @@
     if (u.dash) {
       const ds = u.dash;
       ds.t += dt;
+      if (u.attackBuf > 0) u.attackBuf = 0.2;   // Puffer haelt im Dash, damit er nach dem Dash noch greift (S1-22)
       const r = P.moveCircle(sim.map, u.x, u.y, u.r, ds.vx * dt, ds.vy * dt);
       u.x = r.x; u.y = r.y;
       if (ds.onTick) ds.onTick(sim, u);
-      if (ds.t >= ds.T) u.dash = null;
+      if (ds.t >= ds.T) { u.dash = null; sim.emit('dash', { unitId: u.id, x0: ds.x0, y0: ds.y0, x1: u.x, y1: u.y }); }   // Dash-Ereignis (S1-11)
     }
-    if (u.attackBuf > 0 && u.attackT >= d.attack.cooldown && u.busyT <= 0 && u.ammo >= 1) {
+    if (u.attackBuf > 0 && u.attackT >= d.attack.cooldown && u.busyT <= 0 && u.ammo >= 1 && !u.dash) {
       u.attackBuf = 0;
       A.fire(sim, u, 'attack', u.bufAim, true);
     }
@@ -515,7 +560,7 @@
   function updateTurret(sim, s, dt) {
     s.nextShot -= dt;
     if (s.nextShot > 0) return;
-    const t = sim.nearestEnemy(s, s.turretRange, { lineOfSight: true });
+    const t = sim.nearestEnemy(s, s.turretRange, { lineOfSight: true, structures: true });   // Geschuetze beschiessen auch Tresore (S1-20)
     if (!t) return;
     const a = Math.atan2(t.y - s.y, t.x - s.x);
     s.facing = a;

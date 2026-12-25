@@ -88,17 +88,39 @@
   /* Naechster freier Punkt fuer einen Kreis (Landung nach Sprung/Rueckstoss/Haken).
    * Sucht in wachsenden Ringen um (x,y) bis zu maxR Kacheln. */
   P.freeSpot = function (map, x, y, r, maxR) {
-    if (!P.circleHitsWall(map, x, y, r)) return { x, y };
-    maxR = maxR || 6;
+    // Nur Plaetze innerhalb der Karte und ohne Wandueberlappung (S1-02: frueher kam der Ausgangspunkt zurueck)
+    const okp = (px, py) => px >= r && py >= r && px <= map.w - r && py <= map.h - r && !P.circleHitsWall(map, px, py, r);
+    if (okp(x, y)) return { x, y };
+    maxR = Math.max(maxR || 6, 12);
     for (let rad = 0.25; rad <= maxR; rad += 0.25) {
       const n = Math.max(8, Math.round(rad * 14));
       for (let i = 0; i < n; i++) {
         const a = (i / n) * KA.util.TAU;
         const px = x + Math.cos(a) * rad, py = y + Math.sin(a) * rad;
-        if (!P.circleHitsWall(map, px, py, r)) return { x: px, y: py };
+        if (okp(px, py)) return { x: px, y: py };
       }
     }
-    return { x, y };
+    return { x: KA.util.clamp(x, r, map.w - r), y: KA.util.clamp(y, r, map.h - r) };
+  };
+
+  /* Landeplatz nach Sprung/Wurf: freie Kachel nahe (x,y), innerhalb der Karte. Findet sich keine,
+   * auf der Linie zurueck zum Start (sx,sy) gehen, bis der Platz frei ist. Nie ausserhalb der Karte. */
+  P.landSpot = function (map, x, y, r, sx, sy) {
+    const ok = (px, py) => px >= r && py >= r && px <= map.w - r && py <= map.h - r && !P.circleHitsWall(map, px, py, r);
+    if (ok(x, y)) return { x, y };
+    for (let rad = 0.25; rad <= 5; rad += 0.25) {
+      const n = Math.max(8, Math.round(rad * 14));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * KA.util.TAU;
+        const px = x + Math.cos(a) * rad, py = y + Math.sin(a) * rad;
+        if (ok(px, py)) return { x: px, y: py };
+      }
+    }
+    for (let k = 0.95; k >= 0; k -= 0.05) {
+      const px = sx + (x - sx) * k, py = sy + (y - sy) * k;
+      if (ok(px, py)) return { x: px, y: py };
+    }
+    return { x: sx, y: sy };
   };
 
   /* Sweep fuer Projektile (Punkt oder Kreis mit Radius r): prueft, ob die Strecke

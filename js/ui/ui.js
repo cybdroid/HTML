@@ -43,6 +43,11 @@
     current: null,        // { id, params, el }
     modalOpen: false,
     seq: 0,
+    depth: 0,             // Eintraege vor dem aktuellen Verlaufseintrag (fuer Beenden)
+    exiting: false,
+    lastOpen: 0,          // Zeitpunkt des letzten Aufbaus
+    guardMs: 420,         // so lange danach werden Klicks ignoriert
+    keepScroll: false,
     root: null, modalRoot: null, toastRoot: null, fpsEl: null,
 
     /* Bildschirm registrieren (screens.js) */
@@ -64,12 +69,16 @@
 
     /* Knopf mit 3D-Kante und Druckanimation. opts: { text, icon, cls, onTap, disabled, sound } */
     button(opts, ...extra) {
+      let busy = 0;   // Doppeltipp: zweiter Tipp innerhalb 450 ms wird ignoriert (z. B. kein zweiter Kauf)
       return h('button', {
         class: 'kbtn' + (opts.cls ? ' ' + opts.cls : '') + (opts.disabled && !opts.soft ? ' off' : ''),
         disabled: opts.disabled ? true : null,
         'aria-label': opts.label || opts.text || null,
         onclick: () => {
           if (opts.disabled) return;
+          const now = performance.now();
+          if (now - busy < 450) return;
+          busy = now;
           UI.sfx(opts.sound || 'uiTap');
           UI.vibrate(8);
           if (opts.onTap) opts.onTap();
@@ -128,6 +137,8 @@
       UI.modalRoot.appendChild(back);
       UI.modalRoot.classList.add('open');
       UI.modalOpen = true;
+      UI.lastOpen = performance.now();
+      UI.guardMs = 350;
       UI.modalOnClose = opts.onClose || null;
       return { el: box, close: () => UI.closeModal() };
     },
@@ -217,9 +228,17 @@
   });
 
   /* ---------- intern ---------- */
+  /* Scrollbehaelter, deren Position beim Neuzeichnen erhalten bleibt */
+  const SCROLLERS = '.scroll-y, .scroll-x, .road-track, .mode-pane, .detail-info, .team';
+
   function mount(id, params, redraw) {
     const def = UI.screens[id];
+    const old = UI.current;
+    /* Neuzeichnen (refresh) oder gleicher Bildschirm mit gleichen Parametern: Scrollposition behalten */
+    const keep = !!(old && (redraw || (old.id === id && JSON.stringify(old.params) === JSON.stringify(params))));
+    const saved = keep && old && old.el ? Array.from(old.el.querySelectorAll(SCROLLERS)).map(e => [e.scrollTop, e.scrollLeft]) : null;
     const el = h('div', { class: 'screen screen-' + id + (redraw ? '' : ' enter') });
+    UI.keepScroll = !!saved;
     try {
       def.render(el, params, UI);
     } catch (e) {
@@ -229,7 +248,16 @@
     }
     UI.uiRoot.innerHTML = '';
     UI.uiRoot.appendChild(el);
+    if (saved) {
+      Array.from(el.querySelectorAll(SCROLLERS)).forEach((e, i) => {
+        if (saved[i]) { e.scrollTop = saved[i][0]; e.scrollLeft = saved[i][1]; }
+      });
+    }
+    UI.keepScroll = false;
     UI.current = { id, params, el };
+    /* Klicksperre gegen Doppeltipps: Ergebnis am laengsten (man tippt noch auf Angriff), beim Neuzeichnen nur kurz */
+    UI.lastOpen = performance.now();
+    UI.guardMs = keep ? 260 : id === 'result' ? 900 : 420;
     setHud(false);
   }
 
@@ -241,7 +269,7 @@
   }
 
   function pushHistory() {
-    try { history.pushState({ ka: UI.seq++ }, ''); } catch (e) { /* file:// ohne History: egal */ }
+    try { history.pushState({ ka: UI.seq++ }, ''); UI.depth++; } catch (e) { /* file:// ohne History: egal */ }
   }
 
   function exitPrompt() {
@@ -250,12 +278,24 @@
       body: 'Dein Fortschritt ist gespeichert.',
       buttons: [
         { text: 'Bleiben', primary: true, cls: 'green' },
-        { text: 'Beenden', cls: 'red', onTap: () => { try { window.close(); } catch (e) { /* WebView schliesst selbst */ } } }
+        { text: 'Beenden', cls: 'red', onTap: () => UI.exitApp() }
       ]
     });
   }
 
+  /* Beenden: Verlauf bis zum Anfang zurueckspulen. Die naechste Zurueck-Taste verlaesst dann die Seite (WebView/Browser). */
+  UI.exitApp = function () {
+    UI.toast('Nochmal Zurück zum Schließen', 2600);
+    const n = UI.depth;
+    UI.exiting = true;
+    setTimeout(() => { UI.exiting = false; }, 2500);
+    if (n > 0) { try { history.go(-n); } catch (e) { UI.exiting = false; } }
+    else UI.exiting = false;
+  };
+
   function onPop() {
+    if (UI.exiting) { UI.depth = 0; return; }
+    UI.depth = Math.max(0, UI.depth - 1);
     try { UI.handleBack(); } catch (e) { console.error('[KA] Zurueck', e); }
     // Der Browser hat den Eintrag schon verbraucht: neuen Eintrag anlegen, damit die Seite nie verlaesst
     pushHistory();
@@ -280,8 +320,12 @@
     UI.fpsEl = h('div', { class: 'fps-badge', text: '' });
     modalEl.appendChild(UI.toastRoot);
     modalEl.appendChild(UI.fpsEl);
+    const guard = e => { if (performance.now() - UI.lastOpen < UI.guardMs) { e.stopPropagation(); e.preventDefault(); } };
+    uiEl.addEventListener('click', guard, true);
+    UI.modalRoot.addEventListener('click', guard, true);
     window.addEventListener('popstate', onPop);
     try { history.replaceState({ ka: 'root' }, ''); pushHistory(); } catch (e) { /* ohne History */ }
+    UI.lastOpen = performance.now();
     setInterval(fpsTick, 500);
   };
 })();

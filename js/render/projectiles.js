@@ -23,6 +23,7 @@
     slash:   { cell: 'crescent', size: 1.0, c: '#9cfff0', add: true, rotate: true },
     smoke:   { cell: 'smoke', size: 0.8, c: '#9b93b5' },
     frost:   { cell: 'shard', size: 0.9, c: '#bff4ff', add: true },
+    shardSmall: { cell: 'shard', size: 0.34, c: '#e8f6ff', add: true },
     nail:    { body: 'nail', c: '#e8eef7' },
     drill:   { body: 'drill', c: '#c9d2e0', spin: 22 },
     ice:     { body: 'ice', c: '#bff4ff' },
@@ -104,6 +105,7 @@
     fill.visible = edge.visible = false;
     scene.add(fill, edge);
     state.aim = { fill, edge, fillPos, edgePos, fillGeo, edgeGeo, fillMat, edgeMat, nf: 0, ne: 0 };
+    bandInit(scene);
     state.ready = true;
   }
 
@@ -118,21 +120,80 @@
   }
 
   /* Geschosse eines Frames: sim.projectiles (Flug) und sim.lobs (Bogen) */
+  /* Wellen (Knolle): Bogenband in der echten Trefferbreite statt eines kleinen Blattes */
+  const WAVE_STYLE = { harvest: 1, note: 1 };
+  const BAND_CAP = 8, BAND_SEG = 8, BAND_TRI = [0, 2, 8, 0, 8, 6];   // Stuetzpunkte A0 B0 B1 A0 B1 A1 in q
+  function bandInit(scene) {
+    const n = BAND_CAP * BAND_SEG * 6 * 3;
+    const pos = new Float32Array(n), col = new Float32Array(n);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false; mesh.renderOrder = 6;
+    geo.setDrawRange(0, 0);
+    scene.add(mesh);
+    state.band = { geo, pos, col, mesh, n: 0, q: new Float32Array(12) };
+  }
+  /* Ein Bogenband in Trefferbreite (2 * p.r, waechst mit der Strecke); der Bogen woelbt sich in Flugrichtung */
+  function drawBand(p, x, y, h, enemy) {
+    const b = state.band;
+    if (!b || b.n >= BAND_CAP) return;
+    let dx = p.vx || 0, dz = p.vy || 0;
+    const l = Math.hypot(dx, dz) || 1;
+    dx /= l; dz /= l;
+    const px = -dz, pz = dx;
+    const halfW = Math.max(0.5, p.r || 0.5);
+    const cr = 1.0, cg = enemy ? 0.35 : 0.95, cb = enemy ? 0.35 : 0.6;
+    const yy = h + 0.15;
+    const base = b.n * BAND_SEG * 18;
+    const q = b.q;
+    for (let s = 0; s < BAND_SEG; s++) {
+      for (let k = 0; k < 2; k++) {
+        const t = -1 + 2 * (s + k) / BAND_SEG;
+        const f = 0.35 * (1 - t * t);
+        const cx = x + px * t * halfW + dx * f, cz = y + pz * t * halfW + dz * f;
+        q[k * 6] = cx - dx * 0.13; q[k * 6 + 1] = cz - dz * 0.13;
+        q[k * 6 + 2] = cx + dx * 0.13; q[k * 6 + 3] = cz + dz * 0.13;
+        q[k * 6 + 4] = 0; q[k * 6 + 5] = 0;
+      }
+      /* Viereck (A0,B0,B1,A1) aus den Stuetzpunkten: 2 Dreiecke */
+      for (let k = 0; k < 6; k++) {
+        const o = base + s * 18 + k * 3, v = BAND_TRI[k];
+        b.pos[o] = q[v]; b.pos[o + 1] = yy; b.pos[o + 2] = q[v + 1];
+        b.col[o] = cr; b.col[o + 1] = cg; b.col[o + 2] = cb;
+      }
+    }
+    b.n++;
+  }
+  function flushBands() {
+    const b = state.band;
+    if (!b) return;
+    b.geo.setDrawRange(0, b.n * BAND_SEG * 6);
+    b.geo.attributes.position.needsUpdate = true;
+    b.geo.attributes.color.needsUpdate = true;
+    b.n = 0;
+  }
+
   const BODY_KINDS = ['nail', 'drill', 'ice', 'ball', 'flask'];
   const counts = { nail: 0, drill: 0, ice: 0, ball: 0, flask: 0 };
   const ZAXIS = new THREE.Vector3(0, 0, 1), spinQ = new THREE.Quaternion();
-  function update(sim, alpha, time, unitOf, localTeam) {
+  function update(sim, alpha, time, unitOf, localTeam, hidden) {
     if (!state.ready) return;
     const VFX = KA.VFX, M = state.tmpM, Q = state.tmpQ, P = state.tmpP, S = state.tmpS;
     let np = 0, na = 0, hookN = 0;
+    if (state.band) state.band.n = 0;
     for (let k = 0; k < BODY_KINDS.length; k++) counts[BODY_KINDS[k]] = 0;
     const list = sim.projectiles || [];
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
+      if (hidden && p.ownerId != null && hidden.has(p.ownerId)) continue;   // Geschoss eines versteckten Gegners verraet ihn nicht
       const st = STYLE[p.style] || DEFAULT_STYLE;
       const x = lerp(p.px == null ? p.x : p.px, p.x, alpha), y = lerp(p.py == null ? p.y : p.py, p.y, alpha);
       const h = (p.z || 0) + 0.4;
       const enemy = p.team !== localTeam;
+      if (WAVE_STYLE[p.style]) { drawBand(p, x, y, h, enemy); continue; }
       const vx = p.vx || 0, vy = p.vy || 0;
       if (st.body === 'hook') {
         if (hookN < state.hooks.length) {
@@ -190,6 +251,7 @@
     const lobs = sim.lobs || [];
     for (let i = 0; i < lobs.length; i++) {
       const l = lobs[i];
+      if (hidden && l.ownerId != null && hidden.has(l.ownerId)) continue;
       const st = STYLE[l.style] || STYLE.flask;
       const b = state.bodies.flask;
       const n = counts.flask;
@@ -215,6 +277,7 @@
       if (b.mesh.instanceColor) b.mesh.instanceColor.needsUpdate = true;
     }
     state.hooks.forEach((g, i) => { if (i >= hookN) g.visible = false; });
+    flushBands();
     for (let i = np; i < state.pNorm.cap; i++) VFX.killInst(state.pNorm, i);
     for (let i = na; i < state.pAdd.cap; i++) VFX.killInst(state.pAdd, i);
     VFX.flushPool(state.pNorm); VFX.flushPool(state.pAdd);
@@ -317,32 +380,47 @@
 
   /* Zielvorschau fuer den lokalen Spieler. origin = gerenderte Position {x,y}; aim = {type,dx,dy,mag} oder null.
    * def = Kaempferdaten (attack/super mit kind, range, spread ...). map = sim.map fuer Mauerkanten. */
+  /* Arten, die mit mag verkuerzt werden (Wurf/Sprung/Luft) und ueber Mauern gehen */
+  const ARC = { lob: 1, rain: 1, freezezone: 1, leap: 1, strike: 1, turret: 1 };
   function showAim(origin, aim, def, map) {
     if (!state.ready) return;
     const st = state.aim;
     if (!aim || !def || !origin || aim.type === 'gadget') { hideAim(); return; }
     const spec = aim.type === 'super' ? def.super : def.attack;
-    if (!spec) { hideAim(); return; }
+    if (!spec || spec.kind === 'cloak') { hideAim(); return; }        // Tarnung ohne Richtung: keine Vorschau
     const d = Math.hypot(aim.dx, aim.dy) || 1;
     const dx = aim.dx / d, dz = aim.dy / d;
     const mag = aim.mag == null ? 1 : clamp(aim.mag, 0, 1);
     const range = spec.range || 6;
-    const L = clipLen(map, origin.x, origin.y, dx, dz, Math.max(0.5, mag * range));
-    const ox = origin.x, oz = origin.y;
     const kind = spec.kind;
-    /* Schreibzustand fuer die Hilfen: Puffer und Zaehler */
+    const isArc = !!ARC[kind];
+    /* Wuerfe und Spruenge: Laenge nach mag; alle anderen Schuesse: volle Reichweite (Mauern kappen nur, wo sie stoppen) */
+    const dist = isArc ? Math.max(0.5, mag * range) : range;
+    const noClip = isArc || !!spec.breaksWalls || !!spec.pierce;
+    const ox = origin.x, oz = origin.y;
+    let L = noClip ? dist : clipLen(map, ox, oz, dx, dz, dist);
+    let lx = ox + dx * L, lz = oz + dz * L;
+    /* Sprung und Geschuetz landen auf der Karte (wie in der Sim geklemmt) */
+    if (kind === 'leap' || kind === 'turret') {
+      const r = spec.radius || 0.5;
+      lx = clamp(lx, 1 + r, map.w - 1 - r);
+      lz = clamp(lz, 1 + r, map.h - 1 - r);
+      L = Math.hypot(lx - ox, lz - oz);
+    }
     const wrap = { nf: 0, ne: 0, fillPos: st.fillPos, edgePos: st.edgePos };
     if (kind === 'spread' || kind === 'blast') {
       const spread = (spec.spread || 30) * Math.PI / 180;
       const base = Math.atan2(dz, dx);
-      const r = Math.min(range, Math.max(L, 1.2));
-      sector(wrap, ox, oz, base - spread / 2, base + spread / 2, r, 16);
-    } else if (kind === 'lob' || kind === 'rain' || kind === 'freezezone' || kind === 'leap' || kind === 'strike' || kind === 'turret') {
-      const rad = kind === 'rain' || kind === 'strike' ? (spec.scatter || spec.radius || 1.5) : (spec.radius || 1.2);
-      const ex = ox + dx * L, ez = oz + dz * L;
-      if (kind === 'lob') arc(wrap, ox, oz, dx, dz, L);
-      if (kind === 'turret') circle(wrap, ex, ez, 0.5, 14);
-      else circle(wrap, ex, ez, rad, 24);
+      sector(wrap, ox, oz, base - spread / 2, base + spread / 2, Math.max(0.6, L), 18);
+    } else if (kind === 'lob') {
+      arc(wrap, ox, oz, dx, dz, L);
+      circle(wrap, lx, lz, spec.radius || 1.2, 24);
+    } else if (kind === 'rain' || kind === 'strike') {
+      circle(wrap, lx, lz, (spec.scatter || 0) + (spec.radius || 0), 28);   // Streuung plus Radius
+    } else if (kind === 'freezezone' || kind === 'leap') {
+      circle(wrap, lx, lz, spec.radius || 1.2, 24);
+    } else if (kind === 'turret') {
+      circle(wrap, lx, lz, spec.radius || 0.5, 14);
     } else if (kind === 'wave' || kind === 'healwave') {
       trap(wrap, ox, oz, dx, dz, L, spec.width || 1.2, spec.widthEnd || spec.width || 2);
     } else if (kind === 'melee') {
@@ -350,8 +428,7 @@
     } else if (kind === 'dash') {
       rect(wrap, ox, oz, dx, dz, L, (spec.width || 1) / 2);
     } else if (kind === 'split') {
-      rect(wrap, ox, oz, dx, dz, L, 0.25);
-      circle(wrap, ox + dx * L, oz + dz * L, spec.splitRange || 1.2, 12);
+      rect(wrap, ox, oz, dx, dz, L, 0.25);                                 // Kugel: Splitter entstehen erst beim Treffer
     } else if (kind === 'hook') {
       rect(wrap, ox, oz, dx, dz, L, 0.3);
     } else {

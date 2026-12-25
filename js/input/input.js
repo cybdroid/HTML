@@ -9,7 +9,9 @@
   const V = KA.viewport;
 
   const DZ_MOVE = 0.12;          // Deadzone Bewegung (Anteil des Radius), danach linear neu skaliert
-  const DZ_AIM = 0.22;           // Deadzone Angriff: darunter gilt der Stick als in der Mitte
+  const DZ_AIM = 0.36;           // ab hier (Anteil des Radius) beginnt das Zielen, darunter bleibt es ein Tippen
+  const DZ_CANCEL = 0.22;        // nach dem Zielen: naeher an der Mitte = Abbruch (Hysterese gegen Zittern)
+  const TAP_MS = 180, TAP_R = 0.6;   // schneller Wischer unter dieser Zeit und Strecke zaehlt als Tippen
   const R_MOVE = 9, R_AIM = 11, R_SUPER = 9;   // Stickradius in Einheiten
   const RING = { attack: 12, super: 7.5, gadget: 6 };
 
@@ -19,7 +21,7 @@
     sticks: {}, rest: {}, dom: {}, prev: {}, listening: false
   };
 
-  const mkStick = role => ({ role, active: false, pid: -1, ax: 0, ay: 0, x: 0, y: 0, R: 1, aiming: false, cancelled: false, dx: 0, dy: 0, mag: 0 });
+  const mkStick = role => ({ role, active: false, pid: -1, ax: 0, ay: 0, x: 0, y: 0, R: 1, aiming: false, cancelled: false, dx: 0, dy: 0, mag: 0, t0: 0, maxD: 0 });
   S.sticks = { move: mkStick('move'), attack: mkStick('attack'), super: mkStick('super') };
 
   function buzz(ms) {
@@ -101,12 +103,13 @@
   }
 
   /* ---------- Stick-Logik ---------- */
-  function startStick(role, pid, x, y, anchorX, anchorY) {
+  /* Der Ziehweg zaehlt immer ab dem Aufsetzpunkt: Tippen irgendwo auf dem Knopf = Auto-Zielen (S2-01) */
+  function startStick(role, pid, x, y) {
     const st = S.sticks[role];
     if (st.active) return false;
     st.active = true; st.pid = pid;
-    st.ax = anchorX == null ? x : anchorX; st.ay = anchorY == null ? y : anchorY;
-    st.x = x; st.y = y;
+    st.ax = x; st.ay = y; st.x = x; st.y = y;
+    st.t0 = performance.now(); st.maxD = 0;
     st.R = role === 'move' ? R_MOVE * V.u : role === 'attack' ? R_AIM * V.u : R_SUPER * V.u;
     st.aiming = false; st.cancelled = false; st.dx = 0; st.dy = 0; st.mag = 0;
     if (role !== 'move') S.rest[role].classList.add('press');
@@ -117,9 +120,9 @@
     st.x = x; st.y = y;
     const dx = x - st.ax, dy = y - st.ay, d = Math.hypot(dx, dy);
     if (st.role === 'move') return;
-    const dz = DZ_AIM * st.R;
-    if (d >= dz) { st.aiming = true; st.cancelled = false; }
-    else if (st.aiming) { st.aiming = false; st.cancelled = true; }   // zurueck in die Mitte = Abbruch
+    st.maxD = Math.max(st.maxD, d);
+    if (d >= DZ_AIM * st.R) { st.aiming = true; st.cancelled = false; }
+    else if (st.aiming && d < DZ_CANCEL * st.R) { st.aiming = false; st.cancelled = true; }   // zurueck in die Mitte = Abbruch
     st.dx = d > 0 ? dx / d : 0; st.dy = d > 0 ? dy / d : 0;
     st.mag = Math.min(1, d / st.R);
   }
@@ -127,8 +130,9 @@
   function endStick(st, cancel) {
     const role = st.role;
     if (role !== 'move') S.rest[role].classList.remove('press');
-    if (role !== 'move' && !cancel && !st.cancelled) {
-      if (st.aiming && st.mag > 0.05) S.queue.push({ type: role, aim: { dx: st.dx, dy: st.dy, mag: st.mag } });
+    const tap = performance.now() - st.t0 < TAP_MS && st.maxD < TAP_R * st.R;   // hastiger Tipp mit Rutscher (S2-02)
+    if (role !== 'move' && !cancel && (tap || !st.cancelled)) {
+      if (!tap && st.aiming && st.mag > 0.05) S.queue.push({ type: role, aim: { dx: st.dx, dy: st.dy, mag: st.mag } });
       else S.queue.push({ type: role, aim: null });              // Tippen = Auto-Zielen
       buzz(8);
     }
@@ -173,7 +177,7 @@
     let ok = false;
     if (role === 'move') ok = startStick('move', e.pointerId, p.x, p.y);
     else if (role === 'attack') ok = startStick('attack', e.pointerId, p.x, p.y);
-    else if (role === 'super') { const c = S.restC.super; ok = startStick('super', e.pointerId, p.x, p.y, c.x, c.y); }
+    else if (role === 'super') ok = startStick('super', e.pointerId, p.x, p.y);
     if (!ok) return;
     S.ptr.set(e.pointerId, role);
     try { S.plane.setPointerCapture(e.pointerId); } catch (err) { /* egal */ }
@@ -295,6 +299,9 @@
     },
 
     reset() { releaseAll(true); S.queue.length = 0; },
+
+    /* Vibration, beachtet die Einstellung "Vibration" */
+    vibrate(ms) { buzz(ms); },
 
     setLeftHanded(on) { S.lefty = !!on; layout(); },
 

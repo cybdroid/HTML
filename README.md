@@ -13,7 +13,7 @@ aus der Datei `index.html`, also auch per `file://` und im WebView eines HTML-zu
 - Super-Knopf: lädt sich durch Angriffe auf. Tippen oder ziehen.
 - Gadget-Knopf: ab Stufe 3 des Kämpfers.
 
-**PC:** WASD bewegt, Maus zielt, Linksklick schießt, Leertaste oder E für das Super, Q für das Gadget.
+**PC (zum Testen):** WASD oder Pfeiltasten bewegen, Leertaste schießt, E ist das Super, Q das Gadget. Die Touch-Sticks gehen auch mit der Maus.
 
 Zurück-Taste (Android oder Browser): schließt einen Dialog, geht einen Bildschirm zurück, pausiert im Match.
 
@@ -39,12 +39,15 @@ Das Skript prüft am Ende, ob in der Ausgabe noch externe Verweise stehen, und b
 
 ## Zur APK
 
-**Mit einem HTML-zu-APK-Konverter** (z. B. Median, GoNative, Appy Pie oder ähnlich):
+**Mit einem HTML-zu-APK-Konverter** (er muss lokale Dateien als ZIP oder einzelne HTML-Datei annehmen):
 1. `dist/krawall-arena.zip` hochladen, Startdatei `index.html`.
 2. Ausrichtung auf **Querformat** stellen, **Vollbild** einschalten.
 3. **JavaScript** und **DOM-Storage** (localStorage) einschalten. Ohne DOM-Storage geht der Spielstand verloren.
 4. Icon: `assets/icon-512.png` (wird vom Build in das ZIP übernommen).
-5. Bauen, auf dem Gerät testen. Die Zurück-Taste sollte Menüs schließen und nicht die App beenden.
+5. Falls der Konverter Berechtigungen abfragt: nur **Vibration** (`android.permission.VIBRATE`), sonst keine. Internet wird nicht gebraucht.
+6. Bauen, auf dem Gerät testen. Die Zurück-Taste sollte Menüs schließen und nicht die App beenden.
+
+Voraussetzung auf dem Handy: Android System WebView ab Version 80 (Anfang 2020) mit WebGL. Auf aktuellen Geräten ist das immer erfüllt.
 
 **Alternative mit Android WebView (wenige Zeilen):** Ein leeres Android-Projekt anlegen, `dist/index.html` nach
 `app/src/main/assets/` kopieren und die WebView so einstellen:

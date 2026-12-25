@@ -36,7 +36,7 @@
     tick(sim, dt) {
       if (sim.result) return;
       const st = sim.modeState;
-      if (st.win != null) { sim.end({ winnerTeam: st.win, reason: 'safe' }); return; }
+      if (st.win != null) { sim.end({ winnerTeam: st.win, reason: st.win === -1 ? 'draw' : 'safe' }); return; }
       for (const team of [0, 1]) {
         if (st.has[team] && !safeOf(sim, team)) { sim.end({ winnerTeam: 1 - team, reason: 'safe' }); return; }
       }
@@ -45,6 +45,10 @@
     onStructureDeath(sim, s) {
       if (s.kind !== 'safe') return;
       const st = sim.modeState;
+      st.deadAt = st.deadAt || [null, null];
+      st.deadAt[s.team] = sim.time;
+      /* Beide Tresore im selben Tick: Unentschieden */
+      if (st.deadAt[1 - s.team] === sim.time) { st.win = -1; return; }
       if (st.win == null) {
         st.win = 1 - s.team;
         M.announce(sim, 'safe', 'Tresor geknackt!', st.win, true);

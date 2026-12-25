@@ -413,8 +413,10 @@
       o = Math.max(0, Math.min(1, o));
       if (Math.abs(o - this.opacity) < 0.001) return;
       this.opacity = o;
-      const list = this.mats.concat(this.outlineMat ? [this.outlineMat] : [], this.faceMat ? [this.faceMat] : []);
+      const list = this.mats.concat(this.faceMat ? [this.faceMat] : []);
       for (const m of list) { m.transparent = o < 1; m.opacity = o; m.depthWrite = o >= 1; }
+      // Kontur nur bei voller Deckkraft: halbtransparent wuerde die dunkle Huelle den Koerper uebermalen (schwarze Silhouette)
+      if (this.outline) this.outline.visible = o >= 0.99;
     }
 
     dispose() {

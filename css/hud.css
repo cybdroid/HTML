@@ -7,25 +7,23 @@
 /* ---------- Punktestand oben mittig ---------- */
 .hud-top{position:absolute;left:0;top:0;right:0;bottom:0;}
 .hud-score{position:absolute;left:50%;top:calc(var(--safe-t) + var(--u)*1.6);transform:translateX(-50%) skewX(-5deg);
-  display:flex;align-items:center;gap:calc(var(--u)*1.2);padding:calc(var(--u)*0.9) calc(var(--u)*2.4);
+  display:flex;align-items:center;padding:calc(var(--u)*0.9) calc(var(--u)*2.4);
   min-width:calc(var(--u)*40);border-radius:calc(var(--u)*4.5);background:#1d1047;
   border:calc(var(--u)*.7) solid #0b0624;box-shadow:0 calc(var(--u)*.9) 0 #0b0624;}
-.hud-side{display:flex;align-items:center;gap:calc(var(--u)*1);flex:1 1 0;min-width:0;}
+.hud-side{display:flex;align-items:center;flex:1 1 0;min-width:0;}
 .hud-foe{justify-content:flex-end;}
 .hud-ico{display:inline-block;width:calc(var(--u)*4.2);height:calc(var(--u)*4.2);flex:0 0 auto;}
 .hud-ico svg{width:100%;height:100%;display:block;}
-.hud-val{font-family:var(--font-display);font-size:calc(var(--u)*5.6);line-height:1;color:#fff;
-  -webkit-text-stroke:calc(var(--u)*.7) #0b0624;paint-order:stroke fill;text-shadow:0 calc(var(--u)*.7) 0 #0b0624;}
+.hud-val{white-space:nowrap;font-family:var(--font-display);font-size:calc(var(--u)*5.6);line-height:1;color:#fff;text-shadow:var(--ol-3);}
 .hud-sub{font-family:var(--font-text);font-weight:900;font-size:calc(var(--u)*2.2);opacity:.85;white-space:nowrap;}
 .hud-mid{display:flex;flex-direction:column;align-items:center;min-width:calc(var(--u)*13);}
 .hud-mode{font-family:var(--font-text);font-weight:900;font-size:calc(var(--u)*2.2);color:#ffd23a;letter-spacing:.04em;text-transform:uppercase;}
-.hud-time{font-family:var(--font-display);font-size:calc(var(--u)*5);line-height:1;color:#fff;
-  -webkit-text-stroke:calc(var(--u)*.6) #0b0624;paint-order:stroke fill;}
+.hud-time{font-family:var(--font-display);font-size:calc(var(--u)*5);line-height:1;color:#fff;text-shadow:var(--ol-3);}
 .hud-time.low{color:#ff5b5b;}
 
 /* 10er-Balken (Kristalle, Tore, Siege) in Teamfarbe, schraeg wie das Punktefeld */
-.hud-segs{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--safe-t) + var(--u)*11.2);display:flex;gap:calc(var(--u)*3);}
-.hud-segbar{display:flex;gap:calc(var(--u)*.35);padding:calc(var(--u)*.4);background:#0b0624;border-radius:calc(var(--u)*.9);transform:skewX(-8deg);
+.hud-segs{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--safe-t) + var(--u)*11.2);display:flex;}
+.hud-segbar{display:flex;padding:calc(var(--u)*.4);background:#0b0624;border-radius:calc(var(--u)*.9);transform:skewX(-8deg);
   border:calc(var(--u)*.4) solid #050216;}
 .hud-segbar .cell{display:block;width:calc(var(--u)*1.7);height:calc(var(--u)*1.4);background:#2a1a5e;border-radius:calc(var(--u)*.35);}
 .hud-segbar .cell.on{background:var(--seg,#2f9bff);box-shadow:inset 0 calc(var(--u)*.45) 0 rgba(255,255,255,.4);}
@@ -34,19 +32,19 @@
 .hud-center{position:absolute;left:50%;transform:translateX(-50%);
   bottom:calc(var(--safe-b) + var(--u)*2.2);display:flex;flex-direction:column;align-items:center;text-align:center;}
 .hud-ctext{font-family:var(--font-display);font-size:calc(var(--u)*3.2);color:#fff;
-  -webkit-text-stroke:calc(var(--u)*.7) #0b0624;paint-order:stroke fill;white-space:nowrap;}
+  white-space:nowrap;text-shadow:var(--ol-2);}
 .hud-csub{font-family:var(--font-text);font-weight:900;font-size:calc(var(--u)*2.1);color:#ffe9a6;
-  -webkit-text-stroke:calc(var(--u)*.45) #0b0624;paint-order:stroke fill;white-space:nowrap;}
+  white-space:nowrap;text-shadow:var(--ol-1);}
 .hud-progress{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--safe-t) + var(--u)*18.8);
   width:calc(var(--u)*30);height:calc(var(--u)*1.6);border-radius:calc(var(--u)*1);background:#120832;border:calc(var(--u)*.5) solid #0b0624;overflow:hidden;display:none;}
 .hud-progress.on{display:block;}
-.hud-progress i{display:block;height:100%;width:0;background:linear-gradient(#ffe46b,#ffae1a);transform-origin:0 50%;}
+.hud-progress i{display:block;height:100%;width:100%;transform:scaleX(0);background:linear-gradient(#ffe46b,#ffae1a);transform-origin:0 50%;}
 
 /* ---------- Team-Status: Portraets mit Lebensbalken ---------- */
-.hud-team{position:absolute;top:calc(var(--safe-t) + var(--u)*2);display:flex;flex-direction:column;gap:calc(var(--u)*1.2);}
+.hud-team{position:absolute;top:calc(var(--safe-t) + var(--u)*2);display:flex;flex-direction:column;}
 .hud-team-own{left:calc(var(--safe-l) + var(--u)*2);top:calc(var(--safe-t) + var(--u)*11.2);}
 .hud-team-foe{right:calc(var(--safe-r) + var(--u)*2);align-items:flex-end;}
-.hud-chip{display:flex;align-items:center;gap:calc(var(--u)*1);padding:calc(var(--u)*.6);border-radius:calc(var(--u)*2.4);
+.hud-chip{display:flex;align-items:center;padding:calc(var(--u)*.6);border-radius:calc(var(--u)*2.4);
   background:rgba(18,8,50,.82);border:calc(var(--u)*.5) solid #0b0624;width:calc(var(--u)*22);}
 .hud-team-foe .hud-chip{flex-direction:row-reverse;}
 .hud-port{width:calc(var(--u)*6.4);height:calc(var(--u)*6.4);border-radius:50%;background:#2a1a5e;border:calc(var(--u)*.5) solid #0b0624;
@@ -62,7 +60,7 @@
 
 /* ---------- Killfeed oben rechts ---------- */
 .hud-feed{position:absolute;right:calc(var(--safe-r) + var(--u)*2);top:calc(var(--safe-t) + var(--u)*33);
-  display:flex;flex-direction:column;align-items:flex-end;gap:calc(var(--u)*.8);}
+  display:flex;flex-direction:column;align-items:flex-end;}
 .hud-feed-line{font-family:var(--font-text);font-weight:900;font-size:calc(var(--u)*2.1);color:#fff;white-space:nowrap;
   background:rgba(18,8,50,.8);padding:calc(var(--u)*.6) calc(var(--u)*1.4);border-radius:calc(var(--u)*1.6);
   border:calc(var(--u)*.4) solid #0b0624;transition:opacity .5s;}
@@ -77,42 +75,63 @@
 .hud-banner{position:absolute;left:50%;top:calc(var(--sh) * 0.3);transform:translate(-50%,-50%);z-index:6;
   text-align:center;opacity:0;white-space:nowrap;pointer-events:none;}
 .hud-btext{font-family:var(--font-display);font-size:calc(var(--u)*11);line-height:.95;color:#ffd23a;
-  -webkit-text-stroke:calc(var(--u)*1.2) #1b0c3f;paint-order:stroke fill;text-shadow:0 calc(var(--u)*1.4) 0 #1b0c3f;transform:rotate(-3deg);}
+  transform:rotate(-3deg);text-shadow:var(--ol-3);}
 .hud-bsub{font-family:var(--font-text);font-weight:900;font-size:calc(var(--u)*3);color:#fff;
-  -webkit-text-stroke:calc(var(--u)*.6) #1b0c3f;paint-order:stroke fill;margin-top:calc(var(--u)*.6);}
+  margin-top:calc(var(--u)*.6);text-shadow:var(--ol-1);}
 .hud-banner.blue .hud-btext{color:#7fc8ff;}
 .hud-banner.red .hud-btext{color:#ff7a7a;}
 .hud-banner.green .hud-btext{color:#7dff9e;}
 .hud-toast{position:absolute;left:50%;top:calc(var(--safe-t) + var(--u)*26);transform:translateX(-50%);
   font-family:var(--font-text);font-weight:900;font-size:calc(var(--u)*2.6);color:#fff;white-space:nowrap;
-  -webkit-text-stroke:calc(var(--u)*.5) #0b0624;paint-order:stroke fill;transition:opacity .4s;opacity:0;}
+  transition:opacity .4s;opacity:0;text-shadow:var(--ol-1);}
 .hud-toast.on{opacity:1;}
 
 /* Ausgeschieden / Wiedergeburt */
 .hud-respawn{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--safe-t) + var(--u)*40);
   font-family:var(--font-display);font-size:calc(var(--u)*4.2);color:#fff;white-space:nowrap;
-  -webkit-text-stroke:calc(var(--u)*.8) #0b0624;paint-order:stroke fill;display:none;}
+  display:none;text-shadow:var(--ol-1);}
 .hud-respawn.on{display:block;}
 
 /* ---------- Pause-Knopf und Pause-Dialog (liegen in der Modal-Ebene, damit sie klickbar bleiben) ---------- */
 .hud-pause{position:absolute;left:calc(var(--safe-l) + var(--u)*2);top:calc(var(--safe-t) + var(--u)*2);
-  width:calc(var(--u)*7.6);height:calc(var(--u)*7.6);border-radius:calc(var(--u)*2.4);background:#1d1047;
+  width:calc(var(--u)*10);height:calc(var(--u)*10);border-radius:calc(var(--u)*2.4);background:#1d1047;
   border:calc(var(--u)*.7) solid #0b0624;box-shadow:0 calc(var(--u)*.7) 0 #0b0624;display:flex;align-items:center;justify-content:center;
   pointer-events:auto;z-index:2;}
-.hud-pause .hud-ico{width:calc(var(--u)*4.4);height:calc(var(--u)*4.4);}
+.hud-pause .hud-ico{width:calc(var(--u)*6);height:calc(var(--u)*6);}
 .hud-pause:active{transform:translateY(calc(var(--u)*.4));}
 .hud-pause.off{display:none;}
 .hud-pmodal{position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(10,4,30,.72);display:none;
-  align-items:center;justify-content:center;pointer-events:auto;z-index:5;}
+  align-items:center;justify-content:center;pointer-events:auto;z-index:10;}
 .hud-pmodal.on{display:flex;}
-.hud-pdialog{display:flex;flex-direction:column;align-items:stretch;gap:calc(var(--u)*2.2);padding:calc(var(--u)*4) calc(var(--u)*5);
+.hud-pdialog{display:flex;flex-direction:column;align-items:stretch;padding:calc(var(--u)*4) calc(var(--u)*5);
   min-width:calc(var(--u)*44);border-radius:calc(var(--u)*5);background:#2a1470;border:calc(var(--u)*.9) solid #0b0624;
   box-shadow:0 calc(var(--u)*1.4) 0 #0b0624;}
-.hud-ptitle{font-family:var(--font-display);font-size:calc(var(--u)*7);text-align:center;color:#ffd23a;
-  -webkit-text-stroke:calc(var(--u)*.9) #0b0624;paint-order:stroke fill;text-shadow:0 calc(var(--u)*1) 0 #0b0624;}
+.hud-ptitle{font-family:var(--font-display);font-size:calc(var(--u)*7);text-align:center;color:#ffd23a;text-shadow:var(--ol-3);}
 .hud-btn{font-family:var(--font-display);font-size:calc(var(--u)*4.2);color:#fff;height:calc(var(--u)*9);border-radius:calc(var(--u)*3);
   background:#3c2a86;border:calc(var(--u)*.7) solid #0b0624;box-shadow:0 calc(var(--u)*.8) 0 #0b0624;padding:0 calc(var(--u)*3);
   touch-action:manipulation;}
 .hud-btn:active{transform:translateY(calc(var(--u)*.6));box-shadow:0 calc(var(--u)*.2) 0 #0b0624;}
 .hud-btn.primary{background:#2fb35a;}
 .hud-btn.danger{background:#c63a3a;}
+
+/* Abstaende zwischen Kindern statt flex-gap (Chrome < 84) */
+.hud-score>*+*{margin-left:calc(var(--u)*1.2)}
+.hud-side>*+*{margin-left:calc(var(--u)*1)}
+/* 10er-Balken (Kristalle, Tore, Siege) in Teamfarbe, schraeg wie das Punktefeld */
+.hud-segs>*+*{margin-left:calc(var(--u)*3)}
+.hud-segbar>*+*{margin-left:calc(var(--u)*.35)}
+/* ---------- Team-Status: Portraets mit Lebensbalken ---------- */
+.hud-team>*+*{margin-top:calc(var(--u)*1.2)}
+.hud-chip>*+*{margin-left:calc(var(--u)*1)}
+/* ---------- Killfeed oben rechts ---------- */
+.hud-feed>*+*{margin-top:calc(var(--u)*.8)}
+.hud-pdialog>*+*{margin-top:calc(var(--u)*2.2)}
+
+/* Kristall-Countdown gross oben mittig (Teamfarbe; letzte 5 s pulsierend) */
+.hud-cdbig{position:absolute;left:50%;top:calc(var(--safe-t) + var(--u)*17.5);transform:translateX(-50%);display:none;
+  font-family:var(--font-display);font-size:calc(var(--u)*4.4);color:#fff;white-space:nowrap;padding:calc(var(--u)*.8) calc(var(--u)*3);
+  border-radius:calc(var(--u)*3);background:#2f9bff;border:calc(var(--u)*.6) solid #0b0624;text-shadow:var(--ol-2);}
+.hud-cdbig.on{display:block;}
+.hud-cdbig.foe{background:#ff4b4b;}
+.hud-cdbig.hot{animation:hudCdPulse .5s ease-in-out infinite alternate;}
+@keyframes hudCdPulse{from{transform:translateX(-50%) scale(1);}to{transform:translateX(-50%) scale(1.14);}}

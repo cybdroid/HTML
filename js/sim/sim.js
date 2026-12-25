@@ -91,6 +91,7 @@
       this._nid = 1000;
       this._deaths = 0;
       this._tickNo = 0; this._rev = false;
+      this.delayed = [];
 
       const modeId = typeof setup.mode === 'string' ? setup.mode : (setup.mode && setup.mode.id);
       this.mode = (KA.Modes && KA.Modes[modeId]) || { id: modeId || 'gemgrab', name: 'Testmodus', duration: DEFAULT_DURATION, respawn: true, respawnTime: 3 };
@@ -100,6 +101,8 @@
       const md = (KA.MAPS && KA.MAPS[setup.mapId]) || fallbackMap(this.mode.id);
       this.map = parseMap(md);
       this.map.id = md.id;
+      // Showdown-Startplaetze zufaellig ueber sim.rng (S1-24)
+      this._pOrder = this.mode.id === 'showdown' ? this.rng.shuffle(this.map.spawns.P.map((_, i) => i)) : null;
 
       this.units = setup.players.map((p, i) => makeUnit(this, p, i));
       this._nid = Math.max(this._nid, this.units.length + 1);
@@ -122,7 +125,8 @@
       const m = this.map;
       if (this.mode.id === 'showdown') {
         const list = m.spawns.P.length ? m.spawns.P : [{ x: 5, y: 5 }];
-        return list[(idx + u.id) % list.length];
+        const ord = this._pOrder && this._pOrder.length === list.length ? this._pOrder : null;
+        return ord ? list[ord[(u.id - 1 + idx) % list.length]] : list[(idx + u.id) % list.length];
       }
       const list = m.spawns[u.team] && m.spawns[u.team].length ? m.spawns[u.team] : [{ x: 5, y: 5 }];
       return list[idx % list.length];
@@ -145,9 +149,9 @@
       u.mx = Number.isFinite(mx) ? mx : 0; u.my = Number.isFinite(my) ? my : 0;
     }
 
-    fireAttack(id, aim) { const u = this.unitById(id); return u ? KA.Abilities.fire(this, u, 'attack', aim) : false; }
-    fireSuper(id, aim) { const u = this.unitById(id); return u ? KA.Abilities.fire(this, u, 'super', aim) : false; }
-    useGadget(id) { const u = this.unitById(id); return u ? KA.Abilities.gadget(this, u) : false; }
+    fireAttack(id, aim) { KA.Combat._cur = this; const u = this.unitById(id); return u ? KA.Abilities.fire(this, u, 'attack', aim) : false; }
+    fireSuper(id, aim) { KA.Combat._cur = this; const u = this.unitById(id); return u ? KA.Abilities.fire(this, u, 'super', aim) : false; }
+    useGadget(id) { KA.Combat._cur = this; const u = this.unitById(id); return u ? KA.Abilities.gadget(this, u) : false; }
 
     forfeit(localId) {
       if (this.result) return this.result;
@@ -294,11 +298,12 @@
     tick(dt) {
       dt = dt || SIM_DT;
       this.time += dt;
+      KA.Combat._cur = this;
       if (this.phase === 'ended') return;
       if (this.phase === 'countdown') {
         this.countdown -= dt;
         const n = Math.ceil(this.countdown - 1e-6);
-        if (n < this._cdShown && n >= 0) { this._cdShown = n; this.emit('countdown', { n }); }
+        if (n < this._cdShown && n > 0) { this._cdShown = n; this.emit('countdown', { n }); }   // n = 0 nur einmal (Phasenwechsel) (S1-17)
         if (this.countdown <= 0) {
           this.phase = 'playing';
           this.emit('countdown', { n: 0 });
@@ -313,6 +318,11 @@
           if (this.timeLeft <= 0 && !this.result) this.end({ reason: 'time', winnerTeam: -1 });
           if (this.result) return;
         }
+      }
+      if (this.delayed.length) {   // angekuendigte Einschlaege laufen unabhaengig vom Schuetzen weiter (S1-07)
+        const keep = [];
+        for (const d of this.delayed) { d.t -= dt; if (d.t <= 0) d.fn(this); else keep.push(d); }
+        this.delayed = keep;
       }
       const playing = this.phase === 'playing';
       // Verarbeitungsrichtung wechselt jeden Tick: kein fester Vorteil fuer eine Seite
@@ -391,7 +401,7 @@
       u.x = U.lerp(a.x0, a.x1, k); u.y = U.lerp(a.y0, a.y1, k);
       u.z = Math.sin(Math.PI * k) * a.height;
       if (k >= 1) {
-        const s = P.freeSpot(this.map, a.x1, a.y1, u.r, 5);
+        const s = P.landSpot(this.map, a.x1, a.y1, u.r, a.x0, a.y0);   // nie ausserhalb der Karte (S1-02)
         u.x = s.x; u.y = s.y; u.z = 0; u.air = null;
         this.emit('land', { unitId: u.id, x: u.x, y: u.y, r: a.radius || 0 });
         if (a.onLand) a.onLand(this, u);
@@ -424,20 +434,25 @@
     }
 
     /* Einheiten schieben sich sanft auseinander */
+    /* Gegenseitiges Wegschieben. Jede Bewegung wird sofort uebernommen (moveCircle liefert ein gemeinsames
+     * Ergebnisobjekt, S1-01). Gestapelte Einheiten bekommen eine feste Richtung statt uebersprungen zu werden. */
     separateUnits() {
       const us = this.units;
       for (let i = 0; i < us.length; i++) {
         const a = us[i]; if (!a.alive || a.air) continue;
         for (let j = i + 1; j < us.length; j++) {
           const b = us[j]; if (!b.alive || b.air) continue;
-          const dx = b.x - a.x, dy = b.y - a.y;
-          const min = a.r + b.r, d2 = dx * dx + dy * dy;
-          if (d2 >= min * min || d2 < 1e-6) continue;
+          let dx = b.x - a.x, dy = b.y - a.y;
+          const min = a.r + b.r;
+          let d2 = dx * dx + dy * dy;
+          if (d2 >= min * min) continue;
+          if (d2 < 1e-6) { dx = 0.001 * (a.id % 2 ? 1 : -1); dy = 0; d2 = dx * dx; }
           const d = Math.sqrt(d2), push = (min - d) * 0.5;
           const nx = dx / d * push, ny = dy / d * push;
           const ra = P.moveCircle(this.map, a.x, a.y, a.r, -nx, -ny);
+          a.x = ra.x; a.y = ra.y;
           const rb = P.moveCircle(this.map, b.x, b.y, b.r, nx, ny);
-          a.x = ra.x; a.y = ra.y; b.x = rb.x; b.y = rb.y;
+          b.x = rb.x; b.y = rb.y;
         }
       }
     }
@@ -455,16 +470,20 @@
           }
         }
         if (!pk.landed) continue;
+        // Die naechste Einheit in Reichweite bekommt den Kristall, nicht die erste in der Liste (S1-38)
+        let best = null, bd = 0.9 * 0.9;
         for (const u of this.units) {
           if (!u.alive || u.air) continue;
-          if (U.dist2(u.x, u.y, pk.x, pk.y) > 0.9 * 0.9) continue;
-          pk.collected = true;
-          if (pk.kind === 'gem') { u.gems++; u.stats.gemsPicked++; }
-          else this.addCube(u);
-          this.emit('pickup', { id: pk.id, kind: pk.kind, x: pk.x, y: pk.y, unitId: u.id });
-          if (this.mode.onPickup) this.mode.onPickup(this, u, pk);
-          break;
+          const d2 = U.dist2(u.x, u.y, pk.x, pk.y);
+          if (d2 <= bd) { bd = d2; best = u; }
         }
+        if (!best) continue;
+        const u = best;
+        pk.collected = true;
+        if (pk.kind === 'gem') { u.gems++; u.stats.gemsPicked++; }
+        else this.addCube(u);
+        this.emit('pickup', { id: pk.id, kind: pk.kind, x: pk.x, y: pk.y, unitId: u.id });
+        if (this.mode.onPickup) this.mode.onPickup(this, u, pk);
       }
     }
 
@@ -479,14 +498,16 @@
       if (this.projectiles.length) this.projectiles = this.projectiles.filter(p => !p.dead);
       if (this.lobs.length) this.lobs = this.lobs.filter(p => !p.dead);
       if (this.areas.length) this.areas = this.areas.filter(p => !p.dead);
-      if (this.pickups.length) this.pickups = this.pickups.filter(p => !p.collected && p.t < 60);
+      if (this.pickups.length) this.pickups = this.pickups.filter(p => !p.collected);   // liegende Kristalle verfallen nie (S1-21)
       if (this.structures.length) this.structures = this.structures.filter(s => s.alive || s.keep);
     }
   }
 
   /* Automatisches Zielen: Richtung zum naechsten sichtbaren Gegner (mit leichter Vorhalte), sonst Blickrichtung */
-  Sim.prototype.autoAim = function (u, range, spd) {
-    const t = this.nearestEnemy(u, range + 1, { structures: false, lineOfSight: false });
+  Sim.prototype.autoAim = function (u, range, spd, los) {
+    // Zuerst Einheiten, dann Strukturen; mit Sichtlinie, sofern verlangt (S1-09)
+    let t = this.nearestEnemy(u, range + 1, { structures: false, lineOfSight: los !== false });
+    if (!t) t = this.nearestEnemy(u, range + 1, { structures: true, lineOfSight: los !== false });
     if (!t) return { dx: Math.cos(u.facing), dy: Math.sin(u.facing), mag: 1, target: null };
     // Vorhalte: Flugzeit = Abstand / Geschossgeschwindigkeit, nur fuer Projektile (spd > 0) und nur auf Einheiten
     let tx = t.x, ty = t.y;

@@ -19,8 +19,8 @@
   const RANK_TROPHIES = [9, 6, 4, 3, 2, 1, 0, -1, -2, -3];
 
   /* Kosten fuer Level n -> n+1 (Index n-1): Power-Punkte und Muenzen, je Kaempfer */
-  const PP_COST = [20, 35, 55, 85, 125, 175, 235, 305, 385, 475];
-  const COIN_COST = [30, 50, 80, 120, 180, 260, 360, 480, 620, 800];
+  const PP_COST = [8, 15, 55, 85, 125, 175, 235, 305, 385, 475];
+  const COIN_COST = [30, 50, 90, 150, 240, 360, 520, 720, 980, 1300];
 
   /* Trophaenpfad: Gesamt-Trophaeen je Stufe (40 Stufen). Belohnungen wechseln im festen Rhythmus. */
   const ROAD_AT = [10, 25, 45, 70, 100, 140, 185, 240, 300, 370, 450, 540, 640, 750, 870,
@@ -157,7 +157,9 @@
     const modeId = match.mode || result.mode || data.selectedMode;
     const showdown = modeId === 'showdown' || !!result.placements;
     const st = Object.assign({ kills: 0, deaths: 0, damage: 0, healing: 0, gemsPicked: 0, goals: 0 }, me.stats || {});
-    const mvp = result.mvpId != null && result.mvpId === localId;
+    /* Sofort-Aufgeben (Countdown, Abbruch): Trophaenen wie bei einer Niederlage, sonst nichts */
+    const forfeit = result.reason === 'forfeit';
+    const mvp = !forfeit && result.mvpId != null && result.mvpId === localId;
 
     let rank = null, outcome;
     if (showdown) {
@@ -175,27 +177,27 @@
     b.trophies = before + delta;
     b.highest = Math.max(b.highest, b.trophies);
 
-    const pp = powerFor({ showdown, rank, outcome, mvp, kills: st.kills });
-    b.pp += pp;
-    const coins = coinsFor({ showdown, rank, outcome, mvp, kills: st.kills });
-    data.coins += coins;
-    const gems = outcome === 'win' && Math.random() < 0.15 ? 1 : 0;
-    data.gems += gems;
-
-    const s = data.stats;
-    s.matches += 1;
-    if (outcome === 'win') s.wins += 1;
-    else if (outcome === 'draw') s.draws += 1;
-    else s.losses += 1;
-    if (mvp) s.mvp += 1;
-    if (showdown && rank <= 3) s.top3 += 1;
-    s.kills += st.kills; s.deaths += st.deaths; s.damage += st.damage; s.healing += st.healing;
-    s.gemsPicked += st.gemsPicked; s.goals += st.goals;
-
-    const unlocked = syncUnlocks();
-    const quests = KA.Quests && KA.Quests.onMatch
-      ? KA.Quests.onMatch({ mode: modeId, outcome, rank, showdown, mvp, stats: st })
-      : [];
+    let pp = 0, coins = 0, gems = 0, s = data.stats, quests = [];
+    if (!forfeit) {
+      pp = powerFor({ showdown, rank, outcome, mvp, kills: st.kills });
+      b.pp += pp;
+      coins = coinsFor({ showdown, rank, outcome, mvp, kills: st.kills });
+      data.coins += coins;
+      gems = outcome === 'win' && Math.random() < 0.15 ? 1 : 0;
+      data.gems += gems;
+      s.matches += 1;
+      if (outcome === 'win') s.wins += 1;
+      else if (outcome === 'draw') s.draws += 1;
+      else s.losses += 1;
+      if (mvp) s.mvp += 1;
+      if (showdown && rank <= 3) s.top3 += 1;
+      s.kills += st.kills; s.deaths += st.deaths; s.damage += st.damage; s.healing += st.healing;
+      s.gemsPicked += st.gemsPicked; s.goals += st.goals;
+      quests = KA.Quests && KA.Quests.onMatch
+        ? KA.Quests.onMatch({ mode: modeId, outcome, rank, showdown, mvp, stats: st })
+        : [];
+    }
+    const unlocked = forfeit ? [] : syncUnlocks();
 
     const players = units.map(u => ({
       id: u.id, name: u.name, brawlerId: u.brawlerId, level: u.level, team: u.team,
@@ -210,7 +212,7 @@
     KA.Save.save();
 
     return {
-      outcome, showdown, rank, isMvp: mvp, mode: modeId, mapId: match.mapId || result.mapId || null, brawlerId,
+      outcome, showdown, rank, isMvp: mvp, forfeit, mode: modeId, mapId: match.mapId || result.mapId || null, brawlerId,
       trophiesBefore: before, trophiesDelta: delta, trophiesAfter: b.trophies, totalTrophies: total,
       coins, powerPoints: pp, gems, stats: st, players, quests, unlocked, roadNew, matchNo: s.matches
     };
