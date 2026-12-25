@@ -132,14 +132,14 @@
 .plate-sub{font-size:calc(var(--u)*3.1);opacity:.95;margin-top:calc(var(--u)*.5);}
 .lobby-hint{font-size:calc(var(--u)*2.9);opacity:.85;text-shadow:0 calc(var(--u)*.5) 0 #000;}
 .lobby-right{grid-column:3;grid-row:2;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;gap:calc(var(--u)*1.6);min-width:0;}
-.mode-card{display:flex;align-items:center;gap:calc(var(--u)*1.4);width:100%;height:calc(var(--u)*15);padding:calc(var(--u)*1.2) calc(var(--u)*1.6);
+.mode-card{display:flex;align-items:center;gap:calc(var(--u)*1.4);width:100%;min-height:calc(var(--u)*16);padding:calc(var(--u)*1.2) calc(var(--u)*1.6);
   border-radius:calc(var(--u)*4);background:linear-gradient(180deg,#34207a,#1b0e4d);border:calc(var(--u)*.8) solid #1b0c3f;
   box-shadow:inset 0 calc(var(--u)*1) 0 rgba(255,255,255,.12),0 calc(var(--u)*1.6) 0 #1b0c3f;color:#fff;text-align:left;cursor:pointer;min-width:0;}
-.mode-map{width:calc(var(--u)*17);height:calc(var(--u)*11);flex:none;}
+.mode-map{width:calc(var(--u)*15);height:calc(var(--u)*11);flex:none;}
 .mode-info{min-width:0;display:flex;flex-direction:column;}
-.mode-kicker{font-size:calc(var(--u)*2.7);color:#ffd23a;font-family:var(--font-display);text-transform:uppercase;}
-.mode-name{font-family:var(--font-display);font-size:calc(var(--u)*4.2);line-height:1.05;margin-top:calc(var(--u)*.4);white-space:nowrap;}
-.mode-map-name{font-size:calc(var(--u)*3.1);opacity:.92;margin-top:calc(var(--u)*.8);}
+.mode-kicker{font-size:calc(var(--u)*2.7);line-height:1.1;color:#ffd23a;font-family:var(--font-display);text-transform:uppercase;}
+.mode-name{font-family:var(--font-display);font-size:calc(var(--u)*3.8);line-height:1.05;margin-top:calc(var(--u)*.4);}
+.mode-map-name{font-size:calc(var(--u)*2.8);line-height:1.1;opacity:.92;margin-top:calc(var(--u)*.6);white-space:nowrap;}
 .kbtn.krawall{--c:#ffd23a;--ed:#c98700;color:#1b0c3f;text-shadow:0 calc(var(--u)*.4) 0 #fff8c0;
   width:100%;height:calc(var(--u)*17);border-radius:calc(var(--u)*5);font-size:calc(var(--u)*6.6);
   animation:breathe 1.6s ease-in-out infinite;}

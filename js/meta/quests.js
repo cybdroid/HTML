@@ -35,12 +35,14 @@
   const available = key => key !== 'healing' || HEALERS.some(id => KA.Save.data.brawlers[id] && KA.Save.data.brawlers[id].unlocked);
   const modeName = id => (KA.Modes && KA.Modes[id] && KA.Modes[id].name) || id;
 
+  const matches = n => (n === 1 ? 'ein Match' : n + ' Matches');
+
   function titleFor(key, n) {
-    if (key.indexOf('modewin:') === 0) return `Gewinne ${n} Matches im Modus ${modeName(key.slice(8))}`;
+    if (key.indexOf('modewin:') === 0) return `Gewinne ${matches(n)} im Modus ${modeName(key.slice(8))}`;
     if (key.indexOf('mode:') === 0) return `Spiele ${n}x ${modeName(key.slice(5))}`;
     switch (key) {
-      case 'matches': return `Spiele ${n} Matches`;
-      case 'wins': return `Gewinne ${n} Matches`;
+      case 'matches': return `Spiele ${matches(n)}`;
+      case 'wins': return `Gewinne ${matches(n)}`;
       case 'kills': return `Besiege ${n} Gegner`;
       case 'damage': return `Verursache ${pretty(n)} Schaden`;
       case 'healing': return `Heile ${pretty(n)} Leben`;

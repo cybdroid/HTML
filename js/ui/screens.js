@@ -222,7 +222,7 @@
         h('div', { class: 'mode-info' },
           h('div', { class: 'mode-kicker', text: 'Modus wählen' }),
           h('div', { class: 'mode-name', text: modeObj.name }),
-          h('div', { class: 'mode-map-name', text: mapObj ? mapObj.name : 'Zufällige Karte' })));
+          h('div', { class: 'mode-map-name', text: mapObj ? mapObj.name : 'Zufallskarte' })));
       const play = UI.button({ cls: 'krawall', text: 'KRAWALL!', sound: 'go', onTap: () => {
         if (KA.App && KA.App.startMatch) KA.App.startMatch({ mode: d.selectedMode, mapId: d.selectedMap, brawlerId: sel });
       } });
@@ -840,7 +840,7 @@
         h('span', { class: 'tname', text: p.name }),
         p.isMvp ? h('span', { class: 'tag gold', text: 'MVP' }) : null,
         h('span', { class: 'tbr', text: B(p.brawlerId) ? B(p.brawlerId).name : '' }),
-        h('span', { class: 'tk', text: fmt(p.stats.kills) + ' K' }),
+        h('span', { class: 'tk', text: fmt(p.stats.kills) + ' KO' }),
         h('span', { class: 'tdmg', text: compact(p.stats.damage) }))));
 
       const notes = [];
@@ -854,7 +854,7 @@
       const panel = h('div', { class: 'result-panel' },
         h('div', { class: 'result-title', text: title }),
         rewards, notes, quests,
-        h('h3', { class: 'sec', text: 'Team' }), players,
+        h('h3', { class: 'sec', text: s.showdown ? 'Platzierungen' : 'Teams' }), players,
         h('div', { class: 'result-btns' }, again, next));
       root.appendChild(h('div', { class: 'result-body' }, figure, panel));
 

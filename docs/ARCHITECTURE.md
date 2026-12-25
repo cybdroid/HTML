@@ -243,3 +243,14 @@ node tools/smoke.js --query "auto=gemgrab&bot=1&speed=2" --shots 4,10 --out <scr
 ```
 URL-Parameter: `auto=<modus>`, `brawler=<id>`, `map=<id>`, `bot=1` (KI spielt den Spieler), `speed=<x>`.
 Software-Rendering in der Testumgebung ist langsam (einstellige FPS normal) - Leistung ueber `KA.Gfx.renderer.info` beurteilen.
+
+## 13. Nachträge aus der Fehlerrunde
+
+- **Angekündigte Einschläge:** `sim.delayed` hält verzögerte Treffer. Jeder braucht eine sichtbare Warnfläche
+  (`spawnArea` mit `kind: 'warn'`, `t` = verstrichene Zeit, `T` = Dauer). Modi leeren `sim.delayed` beim Zurücksetzen (Tor, neue Runde).
+- **Salven** (`burst`, `barrage`) bleiben auf den Zielpunkt gerichtet, auch wenn der Schütze dabei läuft (`salvoAngle` in `js/sim/abilities.js`).
+- **`aim.mag`** wirkt nur bei Fähigkeiten mit Zielpunkt (Wurf, Sprung, Geschütz) und als Entfernung für Salven.
+- **Showdown:** Besiegte lassen einen Teil ihrer Kraftwürfel fallen, mindestens einen.
+- **Schwierigkeit und Bot-Verhalten** stehen vollständig in `KA.Matchmaking.TUNE` (`js/ai/matchmaking.js`), auch die Chance auszuweichen
+  (`dodgeBase`, `dodgeSpan`). Werte nur dort ändern.
+- **Klicksperre:** `UI.guardMs` verhindert, dass ein Tipp aus dem Match nach dem Bildschirmwechsel einen Menüknopf auslöst.
